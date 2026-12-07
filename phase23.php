@@ -112,7 +112,7 @@ function exportPeople(): never {
 function phaseActions($me,$action): void {
  global $db;
  if($action==='invite_accept'&&!$me){
-  $key=$_POST['invite']??'';$pw=$_POST['password']??'';if(!preg_match('/^[a-f0-9]{64}$/D',$key)||strlen($pw)<12||strlen($pw)>72)fail('Ongeldige uitnodiging of wachtwoord.');
+  $key=$_POST['invite']??'';$pw=$_POST['password']??'';if(!preg_match('/^[a-f0-9]{64}$/D',$key)||strlen($pw)<12||strlen($pw)>72||$pw!==($_POST['password_confirm']??''))fail('Ongeldige uitnodiging of wachtwoorden komen niet overeen.');
   $db->beginTransaction();try{$i=q('SELECT * FROM family_invites WHERE token_hash=? AND expires_epoch>? FOR UPDATE',[hash('sha256',$key),time()])->fetch();if(!$i)throw new RuntimeException();$p=q('SELECT * FROM family_people WHERE id=? AND archived=0 AND account_id IS NULL FOR UPDATE',[$i['person_id']])->fetch();if(!$p||q('SELECT id FROM members WHERE email=?',[$i['email']])->fetch())throw new RuntimeException();q('INSERT INTO members(name,email,password_hash,must_change,birthday,phone,address,family_id) VALUES(?,?,?,0,?,?,?,?)',[$p['name'],$i['email'],password_hash($pw,PASSWORD_DEFAULT),$p['birthday'],$p['phone'],$p['address'],$p['family_id']]);$id=(int)$db->lastInsertId();q('UPDATE family_people SET account_id=?,email=? WHERE id=?',[$id,$i['email'],$p['id']]);q('DELETE FROM family_invites WHERE person_id=?',[$p['id']]);$db->commit();}catch(Throwable $e){$db->rollBack();fail('De uitnodiging is niet meer geldig of het account bestaat al.');}go('login');
  }
  if(!in_array($action,['person_save','person_archive','person_link','invite_make','invite_revoke','import_preview','import_commit','export_people'],true))return;
