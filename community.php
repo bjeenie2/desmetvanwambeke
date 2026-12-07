@@ -110,7 +110,19 @@ function communityTree($me): void {
  foreach($levels as $id=>$level)if(empty($parents[$id]))foreach(array_unique($peers[$id]??[]) as $p)if(isset($levels[$p])&&!empty($parents[$p])&&$levels[$id]<$levels[$p]&&!$ancestor($id,$p)&&!$ancestor($p,$id)){$levels[$id]=$levels[$p];$changed=true;}
  foreach($levels as $id=>$level)foreach($parents[$id]??[] as $p)if(isset($levels[$p])&&$levels[$id]<=$levels[$p]){$levels[$id]=$levels[$p]+1;$changed=true;}if(!$changed)break; }
  // Unrelated people are explicitly separated rather than presented as ancestors.
- $groups=[];$unlinked=[];foreach($people as $id=>$p)if(isset($visible[$id])){if(empty($parents[$id])&&empty($children[$id])&&empty($partners[$id]))$unlinked[]=$id;else $groups[$levels[$id]][]=$id;}ksort($groups);$position=[];foreach($groups as &$ids){$key=function($id)use($parents,$partners,$position){$r=[];foreach(array_merge([$id],$partners[$id]??[]) as $member)foreach($parents[$member]??[] as $p)if(isset($position[$p]))$r[]=$position[$p];return $r?min($r):PHP_INT_MAX;};usort($ids,fn($a,$b)=>$key($a)<=>$key($b)?:strcmp($people[$a]['name'],$people[$b]['name']));$ordered=[];$remaining=array_fill_keys($ids,true);foreach($ids as $id){if(!isset($remaining[$id]))continue;$ordered[]=$id;unset($remaining[$id]);foreach(array_unique(array_merge($partners[$id]??[],$peers[$id]??[])) as $peer)if(isset($remaining[$peer])){$ordered[]=$peer;unset($remaining[$peer]);}}$ids=$ordered;foreach($ids as $i=>$id)$position[$id]=$i;}unset($ids);
+ $groups=[];$unlinked=[];foreach($people as $id=>$p)if(isset($visible[$id])){if(empty($parents[$id])&&empty($children[$id])&&empty($partners[$id]))$unlinked[]=$id;else $groups[$levels[$id]][]=$id;}ksort($groups);$position=[];
+ foreach($groups as &$ids){
+  $key=function($id)use($parents,$partners,$position,$people){
+   $members=array_merge([$id],$partners[$id]??[]);$choices=[];
+   foreach($members as $member)foreach($parents[$member]??[] as $p)if(isset($position[$p]))$choices[]=[$position[$p],$people[$member]['birthday']?:'9999-12-31',$member];
+   if(!$choices)return [PHP_INT_MAX,$people[$id]['birthday']?:'9999-12-31',$id];
+   sort($choices);return $choices[0];
+  };
+  usort($ids,fn($a,$b)=>$key($a)<=>$key($b)?:strcmp($people[$a]['name'],$people[$b]['name']));
+  $ordered=[];$remaining=array_fill_keys($ids,true);
+  foreach($ids as $id){if(!isset($remaining[$id]))continue;$unit=[$id];unset($remaining[$id]);foreach(array_unique($partners[$id]??[]) as $peer)if(isset($remaining[$peer])){$unit[]=$peer;unset($remaining[$peer]);}$groupPosition=count($ordered);foreach($unit as $member){$ordered[]=$member;$position[$member]=$groupPosition;}}
+  $ids=$ordered;
+ }unset($ids);
  echo '<h1>Onze stamboom</h1><p>Volg onze familie door de generaties. Rode lijnen verbinden partners. Groene lijnen bundelen gemeenschappelijke kinderen; bij een samengesteld gezin loopt de lijn uitsluitend vanaf de betreffende ouder.</p><section class="card"><form method="get" class="community-inline"><input type="hidden" name="page" value="tree"><label>Familietak<select name="root"><option value="0">Hele familie</option>';foreach($people as $id=>$p)echo '<option value="'.$id.'" '.($root===$id?'selected':'').'>'.h($p['name']).'</option>';echo '</select></label><button>Bekijken</button></form></section>';
  if($me['role']==='admin'){echo '<section class="card"><details><summary>Partners beheren</summary><form method="post" class="community-inline">';fields('partner_add');foreach(['person1'=>'Persoon','person2'=>'Partner'] as $key=>$label){echo '<label>'.h($label).'<select name="'.$key.'" required><option value="">Kies</option>';foreach($people as $id=>$p)echo '<option value="'.$id.'">'.h($p['name']).'</option>';echo '</select></label>';}echo '<button>Partner koppelen</button></form><div class="community-partners">';foreach($partners as $a=>$ps)foreach($ps as $b)if($a<$b){echo '<form method="post" class="community-inline">';fields('partner_remove');echo '<input type="hidden" name="person1" value="'.$a.'"><input type="hidden" name="person2" value="'.$b.'"><span>'.h($people[$a]['name'].' & '.$people[$b]['name']).'</span><button class="secondary">Ontkoppelen</button></form>';}echo '</div><p><a href="?page=connections">Ouders en kinderen koppelen →</a></p></details></section>';}
  echo '<section class="card"><div class="tree-scroll"><div class="tree-canvas" id="tree-canvas"><svg id="tree-lines" aria-hidden="true"></svg>';
@@ -123,7 +135,7 @@ function communityTree($me): void {
    echo '<div class="tree-unit" data-unit="'.min($unit).'" data-level="'.$level.'">';
    foreach($unit as $uid){$p=$people[$uid];echo '<article class="tree-person" id="tree-person-'.$uid.'" data-parents="'.h(implode(',',array_filter($parents[$uid]??[],fn($p)=>isset($visible[$p])))).'" data-partners="'.h(implode(',',array_filter($partners[$uid]??[],fn($p)=>isset($visible[$p])))).'">';
     if($p['has_photo'])echo '<img src="?page=photo&amp;id='.(int)$p['account_id'].'" alt="">';else echo '<span class="tree-avatar">'.h((preg_split('//u',$p['name'],-1,PREG_SPLIT_NO_EMPTY)[0]??'?')).'</span>';
-    echo '<strong>'.h($p['name']).'</strong>';if($p['birthday'])echo '<small>'.h(date('d/m/Y',strtotime($p['birthday']))).'</small>';if(!empty($parents[$uid]))echo '<small>Ouders: '.h(implode(' & ',array_map(fn($p)=>$people[$p]['name'],$parents[$uid]))).'</small>';echo '<a href="?page=tree&amp;root='.$uid.'">Familietak</a></article>';
+    echo '<strong>'.h($p['name']).'</strong>';if($p['birthday'])echo '<small>'.h(date('d/m/Y',strtotime($p['birthday']))).'</small>';echo '<a href="?page=tree&amp;root='.$uid.'">Familietak</a></article>';
    }echo '</div>';
   }echo '</div></div>';
  }echo '</div></div>';if(!$groups)echo '<p>Nog geen relaties in deze tak. Koppel personen via Gezinnen verbinden.</p>';echo '</section>';
