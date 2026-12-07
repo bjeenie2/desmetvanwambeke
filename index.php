@@ -126,8 +126,8 @@ if(!$me)$page='login';elseif($me['must_change'])$page='profile';
 if($page==='photo'&&$me&&!$me['must_change']){$p=q('SELECT photo,photo_type FROM members WHERE id=? AND active=1',[(int)($_GET['id']??0)])->fetch();if(!$p||!$p['photo']){http_response_code(404);exit;}header('Content-Type: '.$p['photo_type']);echo $p['photo'];exit;}
 
 if($me && $page==='login')$page='home';
-if(!in_array($page,['login','home','profile','family','admin','people','import','birthdays'],true))$page='home';
-if(in_array($page,['admin','people','import'],true)&&(!$me||$me['role']!=='admin')){http_response_code(403);exit;}
+if(!in_array($page,['login','home','profile','family','admin','people','import','birthdays','connections'],true))$page='home';
+if(in_array($page,['admin','people','import','connections'],true)&&(!$me||$me['role']!=='admin')){http_response_code(403);exit;}
 $theme=$me&&isset($themes[$me['theme']])?$me['theme']:'home';
 function fields($action){echo '<input type="hidden" name="csrf" value="'.h($_SESSION['csrf']).'"><input type="hidden" name="action" value="'.h($action).'">';}
 function families($selected=null){echo '<option value="0">Geen gezin</option>';foreach(q('SELECT * FROM families ORDER BY name') as $f)echo '<option value="'.h($f['id']).'" '.($selected==$f['id']?'selected':'').'>'.h($f['name']).'</option>';}
