@@ -50,6 +50,10 @@ require __DIR__.'/family-extras.php';
 familyExtrasSchema();
 require __DIR__.'/family-social.php';
 socialSchema();
+require __DIR__.'/family-push.php';
+pushSchema();
+if(PHP_SAPI==='cli' && in_array('--family-push',$argv??[],true)){pushRun();exit;}
+
 function user($id){return q('SELECT * FROM members WHERE id=? AND active=1',[$id])->fetch();}
 $me=null;
 if(isset($_SESSION['uid'],$_SESSION['until']) && $_SESSION['until']>=time()){
@@ -68,6 +72,7 @@ $page=$_GET['page']??'home';$err='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
  if(!hash_equals($_SESSION['csrf'],(string)($_POST['csrf']??'')))fail('Ongeldig formulier.');
  $action=$_POST['action']??'';
+ pushActions($me,$action);
  socialActions($me,$action);
  familyExtrasActions($me,$action);
  accountMailActions($me,$action);
@@ -148,7 +153,7 @@ $theme=$me&&isset($themes[$me['theme']])?$me['theme']:'home';
 function fields($action){echo '<input type="hidden" name="csrf" value="'.h($_SESSION['csrf']).'"><input type="hidden" name="action" value="'.h($action).'">';}
 function families($selected=null){echo '<option value="0">Geen gezin</option>';foreach(q('SELECT * FROM families ORDER BY name') as $f)echo '<option value="'.h($f['id']).'" '.($selected==$f['id']?'selected':'').'>'.h($f['name']).'</option>';}
 ?>
-<!doctype html><html lang="nl" data-theme="<?=h($theme)?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ons familiehuis</title><meta name="theme-color" content="#536344"><link rel="manifest" href="/manifest.webmanifest?v=3"><link rel="apple-touch-icon" href="/app-icon.php?size=192&amp;v=3"><link rel="icon" type="image/png" sizes="32x32" href="/app-icon.php?size=32&amp;v=3"><link rel="stylesheet" href="style.css?v=20261207-10"><link rel="stylesheet" href="connections.css?v=1"><script src="connections.js?v=1" defer></script><link rel="stylesheet" href="community.css?v=8"><script src="community.js?v=5" defer></script><script src="account-mail.js?v=1" defer></script><script src="profile-camera.js?v=1" defer></script><script src="family-app.js?v=1" defer></script></head><body>
+<!doctype html><html lang="nl" data-theme="<?=h($theme)?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ons familiehuis</title><meta name="theme-color" content="#536344"><link rel="manifest" href="/manifest.webmanifest?v=3"><link rel="apple-touch-icon" href="/app-icon.php?size=192&amp;v=3"><link rel="icon" type="image/png" sizes="32x32" href="/app-icon.php?size=32&amp;v=3"><link rel="stylesheet" href="style.css?v=20261207-10"><link rel="stylesheet" href="connections.css?v=1"><script src="connections.js?v=1" defer></script><link rel="stylesheet" href="community.css?v=8"><script src="community.js?v=5" defer></script><script src="account-mail.js?v=1" defer></script><script src="profile-camera.js?v=1" defer></script><script src="family-app.js?v=1" defer></script><script src="family-push.js?v=1" defer></script></head><body>
 <div class="site-stage">
 <section class="masthead" aria-label="Familiewebsite">
   <div class="masthead-inner"><span class="crest" aria-hidden="true"></span><h1>Desmet – Van Wambeke</h1><div class="masthead-sub"><?=h($themes[$theme])?></div><p>Onze familie, onze verhalen, onze momenten.</p></div>
