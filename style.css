@@ -127,3 +127,17 @@ header select,header button{font-size:12px;padding:7px 9px;border-radius:8px}
 
 [data-theme=modern]{--nav:#173c60}[data-theme=album]{--nav:#4c5231}
 header .brand{display:block;position:relative;padding-left:34px}header .brand:before{content:"";position:absolute;left:0;top:0;width:29px;height:29px;background:var(--crest) center/contain no-repeat}header .brand span{margin-left:0}header .brand .brand-title{display:inline;font:inherit;letter-spacing:normal;margin:0}
+
+/* Fixed scene with a dedicated scroll area below the permanent masthead. */
+html,body{height:100%;margin:0}
+.site-stage{height:100dvh;min-height:0;overflow:hidden;display:flex;flex-direction:column;position:relative;background:var(--bg)}
+.site-stage::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background-image:var(--scene);background-size:100% 100%;background-position:center;background-repeat:no-repeat}
+.masthead{position:relative;z-index:2;flex:none;background:transparent!important;min-height:0}
+.portal-scroll{position:relative;z-index:1;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;overscroll-behavior:contain;scrollbar-gutter:stable}
+.portal-scroll header{flex:none;position:sticky;top:0;z-index:3}
+.portal-scroll .shell{flex:none}
+.portal-scroll .site-footer{background:none!important;box-shadow:none;border:0;flex:none;margin-top:auto;min-height:125px;padding:24px 16px}
+[data-theme=roots] .site-stage::before{background-image:url('assets/heritage-banner.svg'),url('assets/heritage-footer.svg');background-size:100% 190px,100% 155px;background-position:center top,center bottom;background-color:#f6ecd7}
+[data-theme=together] .site-stage::before{background-image:url('assets/samen-banner.svg'),url('assets/samen-footer.svg');background-size:100% 190px,100% 155px;background-position:center top,center bottom;background-color:#fff1e9}
+[data-theme=roots] .site-footer,[data-theme=together] .site-footer{padding-top:45px}
+@media(max-width:700px){.site-stage::before{background-size:cover}.masthead{padding:10px 10px 12px}.masthead h1{font-size:clamp(1.25rem,5vw,2rem)}.masthead p{font-size:.76rem;margin-top:5px}.masthead .crest{height:22px}.portal-scroll header{position:relative}.portal-scroll .site-footer{min-height:90px}}
