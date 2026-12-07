@@ -49,7 +49,7 @@ function communityActions($me,$action): void {
  elseif($action==='album_add'||$action==='album_edit'){
   $name=trim($_POST['name']??'');$desc=trim($_POST['description']??'');if(!$name||strlen($name)>120||strlen($desc)>500)throw new RuntimeException('Controleer de albumnaam en omschrijving.');
   if($action==='album_edit'){if(!communityOwner($me,q('SELECT author_id FROM family_albums WHERE id=? AND hidden=0',[$id])->fetch()))throw new RuntimeException('Niet toegestaan.');q('UPDATE family_albums SET name=?,description=? WHERE id=?',[$name,$desc,$id]);}
-  else q('INSERT INTO family_albums(author_id,name,description) VALUES(?,?,?)',[$me['id'],$name,$desc]);
+  else {q('INSERT INTO family_albums(author_id,name,description) VALUES(?,?,?)',[$me['id'],$name,$desc]);socialAll($me,'news','Nieuw fotoalbum: '.$name,'photos');}
  }elseif($action==='album_hide'){phaseAdmin($me);q('UPDATE family_albums SET hidden=1 WHERE id=?',[$id]);}
  elseif($action==='photo_add'){
   $album=(int)($_POST['album']??0);$caption=trim($_POST['caption']??'');if(strlen($caption)>250||($album&&!q('SELECT id FROM family_albums WHERE id=? AND hidden=0',[$album])->fetch()))throw new RuntimeException('Controleer album en bijschrift.');
