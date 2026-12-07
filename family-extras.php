@@ -9,7 +9,7 @@ function familyExtrasSchema(): void {
 }
 function familyPrimaryAdmin(): int {return (int)q("SELECT MIN(id) FROM members WHERE role='admin' AND active=1")->fetchColumn();}
 function familyPhotoData(): ?array {
- $f=$_FILES['person_photo']??null;if(!$f||$f['error']===UPLOAD_ERR_NO_FILE)return null;
+ $f=$_FILES['person_photo']??null;if(!$f||$f['error']===UPLOAD_ERR_NO_FILE)$f=$_FILES['person_camera']??null;if(!$f||$f['error']===UPLOAD_ERR_NO_FILE)return null;
  if($f['error']!==UPLOAD_ERR_OK||!is_uploaded_file($f['tmp_name'])||$f['size']>5000000)fail('Kies een geldige foto tot 5 MB.');
  $mime=(new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);$size=@getimagesize($f['tmp_name']);if(!in_array($mime,['image/jpeg','image/png','image/webp'],true)||!$size||$size[0]*$size[1]>25000000)fail('Gebruik JPG, PNG of WebP.');
  return [$mime,file_get_contents($f['tmp_name'])];
@@ -45,7 +45,7 @@ function familyContactInputs($p): void {
 }
 function familyPhotoInput($p): void {
  if(!empty($p['id'])&&(familyPersonPhotoExists($p['id'])||(!empty($p['account_id'])&&q('SELECT id FROM members WHERE id=? AND active=1 AND photo IS NOT NULL',[$p['account_id']])->fetch())))echo '<img class="avatar" src="'.h(familyPhotoUrl($p)).'" alt="Profielfoto" loading="lazy">';
- echo '<label>Profielfoto (max. 5 MB)<input type="file" name="person_photo" accept="image/jpeg,image/png,image/webp"></label>';
+ echo '<div class="profile-camera"><label>Profielfoto (max. 5 MB)<input type="file" name="person_photo" accept="image/jpeg,image/png,image/webp"></label><button type="button" class="secondary camera-start" hidden>📷 Maak een foto</button><label class="camera-native" hidden>Maak een foto met je camera<input type="file" name="person_camera" accept="image/*" capture="user"></label><div class="camera-panel" hidden><video autoplay muted playsinline></video><canvas hidden></canvas><div class="community-inline"><button type="button" class="camera-shot">Foto maken</button><button type="button" class="secondary camera-retry" hidden>Opnieuw</button><button type="button" class="secondary camera-close">Sluiten</button></div></div><p class="muted camera-status" role="status" aria-live="polite"></p></div>';
 }
 function familyAdminFields($p): void {
  echo '<label class="check"><input type="checkbox" name="deceased" '.(!empty($p['deceased'])?'checked':'').'> Overleden familielid</label><label>Overlijdensdatum (optioneel)<input type="date" name="death_date" value="'.h($p['death_date']??'').'"></label>';familyPhotoInput($p);
