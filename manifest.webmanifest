@@ -9,13 +9,13 @@
   "theme_color": "#536344",
   "icons": [
     {
-      "src": "/app-icon.php?size=192&v=2",
+      "src": "/app-icon.php?size=192&v=3",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/app-icon.php?size=512&v=2",
+      "src": "/app-icon.php?size=512&v=3",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
