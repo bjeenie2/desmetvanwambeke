@@ -8,11 +8,11 @@ function phaseSchema(): void {
  $missing=[];foreach($add as $col=>$type)if(!in_array($col,$columns,true))$missing[]="ADD COLUMN IF NOT EXISTS $col $type";
  if($missing)q("ALTER TABLE family_people ".implode(',',$missing));
  q("INSERT IGNORE INTO family_people(account_id,name,birthday,email,phone,address,family_id) SELECT id,name,birthday,email,phone,address,family_id FROM members");
- foreach(q("SELECT id,name,first_name FROM family_people WHERE gender_source IS NULL") as $p){$guess=guessFamilyGender($p["first_name"]?:$p["name"]);q("UPDATE family_people SET gender=?,gender_source=? WHERE id=? AND gender_source IS NULL",[$guess,$guess==="unknown"?"unknown":"inferred",$p["id"]]);}
+ foreach(q("SELECT id,name,first_name,gender,gender_source FROM family_people WHERE gender_source IS NULL OR gender_source=\'inferred\'") as $p){$guess=guessFamilyGender($p["first_name"]?:$p["name"]);if($p["gender_source"]===null||$p["gender"]!==$guess)q("UPDATE family_people SET gender=?,gender_source=? WHERE id=? AND (gender_source IS NULL OR gender_source=\'inferred\')",[$guess,$guess==="unknown"?"unknown":"inferred",$p["id"]]);}
 }
 function guessFamilyGender($name): string {
  $first=strtolower(trim(explode(' ',trim($name))[0]??''));
- $m=explode(' ','bart bram briek broes david florian han jonas lieven maarten magnus max midas paul peter pieter sander sem stijn storm thomas tim toon walter wannes');
+ $m=explode(' ','bart bram briek broes david florian jonas lieven maarten magnus max midas paul peter pieter sander sem stijn storm thomas tim toon walter wannes');
  $f=explode(' ','annelies danielle dorine ella els fien hilde kimberly lien lieselot lore lotte marie marjan merel mie mietje nica nienke nora ode olivia sofie veerle zita');
  return in_array($first,$m,true)?'male':(in_array($first,$f,true)?'female':'unknown');
 }
