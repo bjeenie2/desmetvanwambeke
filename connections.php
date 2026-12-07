@@ -1,7 +1,12 @@
 <?php
 // Separate parent-child links allow an adult to remain a child of their own parents.
 function connectionsSchema(): void {
+ connectionMembershipSchema();
  q("CREATE TABLE IF NOT EXISTS family_parent_links(parent_id INT NOT NULL,child_id INT NOT NULL,PRIMARY KEY(parent_id,child_id),INDEX(child_id),FOREIGN KEY(parent_id) REFERENCES family_people(id) ON DELETE CASCADE,FOREIGN KEY(child_id) REFERENCES family_people(id) ON DELETE CASCADE)");
+}
+function connectionMembershipSchema(): void {
+ q("CREATE TABLE IF NOT EXISTS family_memberships(person_id INT NOT NULL,family_id INT NOT NULL,PRIMARY KEY(person_id,family_id),INDEX(family_id),FOREIGN KEY(person_id) REFERENCES family_people(id) ON DELETE CASCADE,FOREIGN KEY(family_id) REFERENCES families(id) ON DELETE CASCADE)");
+ q("INSERT IGNORE INTO family_memberships(person_id,family_id) SELECT id,family_id FROM family_people WHERE family_id IS NOT NULL");
 }
 function connectionGo($a,$b): never {
  header('Location: ?page=connections&parent1='.(int)$a.'&parent2='.(int)$b,true,303);exit;
@@ -23,8 +28,7 @@ function connectionActions($me,$action): void {
    $ids=array_unique($ids);$family=(int)($_POST['family']??0);$name=trim($_POST['family_name']??'');
    if(!$family){if(!$name||strlen($name)>120)throw new RuntimeException('Vul een gezinsnaam in.');q('INSERT INTO families(name) VALUES(?)',[$name]);$family=(int)$db->lastInsertId();}
    elseif(!q('SELECT id FROM families WHERE id=?',[$family])->fetch())throw new RuntimeException('Onbekend gezin.');
-   foreach($ids as $id)if($people[$id]['family_id']&&(int)$people[$id]['family_id']!==$family)throw new RuntimeException('Iemand hoort al bij een ander gezin. Wijzig dit eerst in ledenbeheer.');
-   foreach($ids as $id){q('UPDATE family_people SET family_id=? WHERE id=?',[$family,$id]);if($people[$id]['account_id'])q('UPDATE members SET family_id=?,requested_family_id=NULL WHERE id=?',[$family,$people[$id]['account_id']]);}
+   foreach($ids as $id){q('INSERT IGNORE INTO family_memberships(person_id,family_id) VALUES(?,?)',[$id,$family]);q('UPDATE family_people SET family_id=COALESCE(family_id,?) WHERE id=?',[$family,$id]);if($people[$id]['account_id'])q('UPDATE members SET family_id=COALESCE(family_id,?) WHERE id=?',[$family,$people[$id]['account_id']]);}
   }else{
    if(!isset($people[$child])||in_array($child,$parents,true))throw new RuntimeException('Kies een ander familielid als kind.');
    if($action==='connection_add'){
@@ -41,6 +45,7 @@ function connectionsPage($me): bool {
  $people=[];foreach(q('SELECT id,name,birthday,family_id FROM family_people WHERE archived=0 ORDER BY name,birthday') as $p)$people[(int)$p['id']]=$p;
  $a=(int)($_GET['parent1']??0);$b=(int)($_GET['parent2']??0);if(!isset($people[$a]))$a=0;if(!isset($people[$b])||$a===$b)$b=0;
  $parents=array_values(array_filter([$a,$b]));$links=[];foreach(q('SELECT parent_id,child_id FROM family_parent_links') as $l)if(isset($people[$l['child_id']])&&in_array((int)$l['parent_id'],$parents,true))$links[(int)$l['child_id']][]=(int)$l['parent_id'];
+ $memberships=[];foreach(q('SELECT fm.person_id,f.name FROM family_memberships fm JOIN families f ON f.id=fm.family_id ORDER BY f.name') as $m)$memberships[(int)$m['person_id']][]=$m['name'];
  $label=fn($p)=>$p['name'].($p['birthday']?' · '.date('Y',strtotime($p['birthday'])):'');
  $opts=function($selected)use($people,$label){echo '<option value="0">— Kies een persoon —</option>';foreach($people as $id=>$p)echo '<option value="'.$id.'" '.($id===$selected?'selected':'').'>'.h($label($p)).'</option>';};
  $hidden=function($action)use($a,$b){fields($action);echo '<input type="hidden" name="parent1" value="'.$a.'"><input type="hidden" name="parent2" value="'.$b.'">';};
@@ -50,9 +55,9 @@ function connectionsPage($me): bool {
  if(!$parents){echo '<section class="card"><h2>Kies eerst de ouders</h2><p>Daarna verschijnen de familieleden die je kunt koppelen.</p></section>';return true;}
  echo '<div class="connections-board"><section class="card"><h2>Familieleden</h2><label>Zoeken<input id="connection-search" type="search" placeholder="Naam zoeken"></label><p class="muted">Sleep of klik op +.</p><div class="connection-list" id="connection-source">';
  foreach($people as $id=>$p){if(in_array($id,$parents,true)||count($links[$id]??[])===count($parents))continue;echo '<form class="connection-person" method="post" draggable="true" data-person="'.$id.'" data-name="'.h($label($p)).'">';$hidden('connection_add');echo '<input type="hidden" name="child" value="'.$id.'"><span>'.h($label($p)).'</span><button aria-label="Koppel '.h($p['name']).'">+</button></form>';}
- echo '</div></section><section class="card connection-target" id="connection-target"><h2>';echo h(implode(' & ',array_map(fn($id)=>$people[$id]['name'],$parents)));echo '</h2><p class="connection-drop">↓ Sleep kinderen naar dit vak</p><h3>Gekoppelde kinderen ('.count($links).')</h3>';
+ echo '</div></section><section class="card connection-target" id="connection-target"><h2>';echo h(implode(' & ',array_map(fn($id)=>$people[$id]['name'],$parents)));echo '</h2>';foreach($parents as $id)echo '<p class="muted">'.h($people[$id]['name']).': '.h(implode(' · ',$memberships[$id]??[])?:'Nog geen gezinsgroep').'</p>';echo '<p class="connection-drop">↓ Sleep kinderen naar dit vak</p><h3>Gekoppelde kinderen ('.count($links).')</h3>';
  if(!$links)echo '<p class="muted">Nog geen kinderen gekoppeld.</p>';
  foreach($links as $id=>$ps){echo '<div class="connection-child"><strong>'.h($label($people[$id])).'</strong>';foreach($ps as $parent){echo '<form method="post">';$hidden('connection_remove');echo '<input type="hidden" name="child" value="'.$id.'"><input type="hidden" name="remove_parent" value="'.$parent.'"><span>'.h($people[$parent]['name']).'</span><button class="secondary" aria-label="Ontkoppel '.h($people[$id]['name'].' van '.$people[$parent]['name']).'">×</button></form>';}echo '</div>';}
- echo '</section></div><section class="card"><h2>Optioneel: zet dit gezin ook in de ledenlijst</h2><p>Hiermee groepeer je de gekozen ouders en hun gekoppelde kinderen in een bestaand of nieuw huishouden. Bestaande andere gezinskoppelingen worden niet overschreven.</p><form method="post">';$hidden('connection_household');echo '<label>Bestaand gezin<select name="family">';families();echo '</select></label><label>Of nieuw gezin aanmaken<input name="family_name" maxlength="120" placeholder="Naam gezin"></label><button>Gezinsgroep bewaren</button></form></section>';
+ echo '</section></div><section class="card"><h2>Optioneel: zet dit gezin ook in de ledenlijst</h2><p>Hiermee groepeer je de gekozen ouders en hun gekoppelde kinderen in een bestaand of nieuw huishouden. Een persoon kan bij meerdere gezinnen horen: eerdere gezinskoppelingen blijven behouden.</p><form method="post">';$hidden('connection_household');echo '<label>Bestaand gezin<select name="family">';families();echo '</select></label><label>Of nieuw gezin aanmaken<input name="family_name" maxlength="120" placeholder="Naam gezin"></label><button>Gezinsgroep bewaren</button></form></section>';
  return true;
 }
