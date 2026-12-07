@@ -45,7 +45,7 @@ function communityActions($me,$action): void {
   else{q('INSERT INTO family_news(author_id,title,body,pinned) VALUES(?,?,?,?)',[$me['id'],$title,$body,$me['role']==='admin'&&isset($_POST['pinned'])?1:0]);$id=(int)$db->lastInsertId();}
   foreach($uploads as [$mime,$bytes])q('INSERT INTO family_photos(author_id,news_id,caption,mime,image) VALUES(?,?,?,?,?)',[$me['id'],$id,$title,$mime,$bytes]);$db->commit();
  }elseif($action==='news_pin'){phaseAdmin($me);q('UPDATE family_news SET pinned=1-pinned WHERE id=? AND hidden=0',[$id]);}
- elseif($action==='news_hide'){if(!communityOwner($me,q('SELECT author_id FROM family_news WHERE id=? AND hidden=0',[$id])->fetch()))throw new RuntimeException('Niet toegestaan.');q('UPDATE family_news SET hidden=1,pinned=0 WHERE id=?',[$id]);}
+ elseif($action==='news_hide'){$db->beginTransaction();if(!communityOwner($me,q('SELECT author_id FROM family_news WHERE id=? AND hidden=0 FOR UPDATE',[$id])->fetch()))throw new RuntimeException('Niet toegestaan.');if($me['role']!=='admin')q('UPDATE family_photos SET news_id=NULL WHERE news_id=? AND hidden=0',[$id]);q('UPDATE family_news SET hidden=1,pinned=0 WHERE id=?',[$id]);$db->commit();}
  elseif($action==='album_add'||$action==='album_edit'){
   $name=trim($_POST['name']??'');$desc=trim($_POST['description']??'');if(!$name||strlen($name)>120||strlen($desc)>500)throw new RuntimeException('Controleer de albumnaam en omschrijving.');
   if($action==='album_edit'){if(!communityOwner($me,q('SELECT author_id FROM family_albums WHERE id=? AND hidden=0',[$id])->fetch()))throw new RuntimeException('Niet toegestaan.');q('UPDATE family_albums SET name=?,description=? WHERE id=?',[$name,$desc,$id]);}
@@ -64,7 +64,7 @@ function communityActions($me,$action): void {
  if($page==='tree'){$_SESSION['community_notice']='Opgeslagen.';header('Location: ?page=tree&manage=1',true,303);exit;}communityMessage($page,'Opgeslagen.');
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();communityMessage($page,$e instanceof RuntimeException&&!($e instanceof PDOException)?$e->getMessage():'Opslaan mislukt. Probeer opnieuw.');}
 }
-function communityPhotoFilter(): string {return "p.hidden=0 AND (p.album_id IS NULL OR EXISTS(SELECT 1 FROM family_albums a WHERE a.id=p.album_id AND a.hidden=0))";}
+function communityPhotoFilter(): string {return "p.hidden=0 AND (p.album_id IS NULL OR EXISTS(SELECT 1 FROM family_albums a WHERE a.id=p.album_id AND a.hidden=0)) AND (p.news_id IS NULL OR EXISTS(SELECT 1 FROM family_news n WHERE n.id=p.news_id AND n.hidden=0))";}
 function communityMedia($page,$me): void {
  if($page!=='family_media')return;communityMember($me);$p=q('SELECT p.mime,p.image FROM family_photos p WHERE p.id=? AND '.communityPhotoFilter(),[(int)($_GET['id']??0)])->fetch();if(!$p){http_response_code(404);exit;}header('Content-Type: '.$p['mime']);header('Content-Length: '.strlen($p['image']));echo $p['image'];exit;
 }
