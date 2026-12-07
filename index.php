@@ -21,7 +21,7 @@ try {
  if(!is_file($configFile))throw new RuntimeException();
  $config=require $configFile;
  $db=new PDO($config['dsn'],$config['user'],$config['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
-} catch(Throwable $e){http_response_code(503);echo '<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="style.css"><main class="shell"><section class="card"><h1>Ons familiehuis</h1><p>De besloten familiewebsite wordt voorbereid. Binnenkort kan je aanmelden.</p></section></main>';exit;}
+} catch(Throwable $e){http_response_code(503);echo '<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="style.css?v=20261207-2"><main class="shell"><section class="card"><h1>Ons familiehuis</h1><p>De besloten familiewebsite wordt voorbereid. Binnenkort kan je aanmelden.</p></section></main>';exit;}
 function q($sql,$args=[]){global $db;$s=$db->prepare($sql);$s->execute($args);return $s;}
 // One-time provisioning requires a private server-side file; no public setup form.
 $bootstrap=dirname(__DIR__).'/family-private/bootstrap.php';
@@ -115,7 +115,7 @@ $theme=$me&&isset($themes[$me['theme']])?$me['theme']:'home';
 function fields($action){echo '<input type="hidden" name="csrf" value="'.h($_SESSION['csrf']).'"><input type="hidden" name="action" value="'.h($action).'">';}
 function families($selected=null){echo '<option value="0">Geen gezin</option>';foreach(q('SELECT * FROM families ORDER BY name') as $f)echo '<option value="'.h($f['id']).'" '.($selected==$f['id']?'selected':'').'>'.h($f['name']).'</option>';}
 ?>
-<!doctype html><html lang="nl" data-theme="<?=h($theme)?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ons familiehuis</title><link rel="stylesheet" href="style.css"></head><body>
+<!doctype html><html lang="nl" data-theme="<?=h($theme)?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ons familiehuis</title><link rel="stylesheet" href="style.css?v=20261207-2"></head><body>
 <div class="site-stage">
 <section class="masthead" aria-label="Familiewebsite">
   <div class="masthead-inner"><span class="crest" aria-hidden="true"></span><h1>Desmet – Van Wambeke</h1><div class="masthead-sub"><?=h($themes[$theme])?></div><p>Onze familie, onze verhalen, onze momenten.</p></div>
