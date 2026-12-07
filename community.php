@@ -96,7 +96,7 @@ function communityPages($page,$me): bool {
  communityTree($me);return true;
 }
 function communityTree($me): void {
- $people=[];foreach(q('SELECT p.id,p.name,p.birthday,p.gender,p.account_id,m.photo IS NOT NULL AS has_photo FROM family_people p LEFT JOIN members m ON m.id=p.account_id WHERE p.archived=0 ORDER BY p.name') as $p)$people[(int)$p['id']]=$p;
+ $people=[];foreach(q('SELECT p.id,p.name,p.birthday,p.gender,p.deceased,p.death_date,p.account_id,(f.person_id IS NOT NULL OR m.photo IS NOT NULL) AS has_photo FROM family_people p LEFT JOIN members m ON m.id=p.account_id LEFT JOIN family_person_photos f ON f.person_id=p.id WHERE p.archived=0 ORDER BY p.name') as $p)$people[(int)$p['id']]=$p;
  $children=[];$parents=[];foreach(q('SELECT parent_id,child_id FROM family_parent_links') as $l){$a=(int)$l['parent_id'];$b=(int)$l['child_id'];if(isset($people[$a],$people[$b])){$children[$a][]=$b;$parents[$b][]=$a;}}
  $partners=[];foreach(q('SELECT person1,person2 FROM family_partners') as $l){$a=(int)$l['person1'];$b=(int)$l['person2'];if(isset($people[$a],$people[$b])){$partners[$a][]=$b;$partners[$b][]=$a;}}
  $root=(int)($_GET['root']??0);$visible=array_fill_keys(array_keys($people),true);
@@ -134,8 +134,8 @@ function communityTree($me): void {
    if(count($unit)===2){$rank=fn($p)=>match($people[$p]['gender']??'unknown'){'male'=>0,'female'=>2,default=>1};usort($unit,fn($a,$b)=>$rank($a)<=>$rank($b)?:strcmp($people[$a]['name'],$people[$b]['name']));}
    echo '<div class="tree-unit" data-unit="'.min($unit).'" data-level="'.$level.'">';
    foreach($unit as $uid){$p=$people[$uid];echo '<article class="tree-person" id="tree-person-'.$uid.'" data-parents="'.h(implode(',',array_filter($parents[$uid]??[],fn($p)=>isset($visible[$p])))).'" data-partners="'.h(implode(',',array_filter($partners[$uid]??[],fn($p)=>isset($visible[$p])))).'">';
-    if($p['has_photo'])echo '<img src="?page=photo&amp;id='.(int)$p['account_id'].'" alt="">';else echo '<span class="tree-avatar">'.h((preg_split('//u',$p['name'],-1,PREG_SPLIT_NO_EMPTY)[0]??'?')).'</span>';
-    echo '<strong>'.h($p['name']).'</strong>';if($p['birthday'])echo '<small>'.h(date('d/m/Y',strtotime($p['birthday']))).'</small>';echo '<a href="?page=tree&amp;root='.$uid.'">Familietak</a></article>';
+    if($p['has_photo'])echo '<img src="'.h(familyPhotoUrl($p)).'" alt="">';else echo '<span class="tree-avatar">'.h((preg_split('//u',$p['name'],-1,PREG_SPLIT_NO_EMPTY)[0]??'?')).'</span>';
+    echo '<strong>'.h($p['name']).'</strong>';if($p['birthday'])echo '<small>'.h(date('d/m/Y',strtotime($p['birthday']))).'</small>';if($p['deceased'])echo '<small>'.h(familyLifeLabel($p)).'</small>';echo '<a href="?page=tree&amp;root='.$uid.'">Familietak</a></article>';
    }echo '</div>';
   }echo '</div></div>';
  }echo '</div></div></div>';if(!$groups)echo '<p>Nog geen relaties in deze tak. Koppel personen via Gezinnen verbinden.</p>';echo '</section>';
