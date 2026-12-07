@@ -1,0 +1,111 @@
+<?php
+declare(strict_types=1);
+date_default_timezone_set('Europe/Brussels');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header("Content-Security-Policy: default-src 'self'; img-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header('Referrer-Policy: no-referrer');
+header('X-Robots-Tag: noindex, nofollow');
+ini_set('session.use_strict_mode','1');
+session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
+session_start();
+function h($v): string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+function go($p='home'): never {header('Location: ?page='.rawurlencode($p),true,303);exit;}
+function token(): string{return bin2hex(random_bytes(32));}
+function cookie($v,$expiry): void {setcookie('family_remember',$v,['expires'=>$expiry,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);}
+function fail($s): never {http_response_code(400);exit(h($s));}
+$themes=['home'=>'Ons familiehuis','album'=>'Het familiealbum','modern'=>'Modern familieportaal','roots'=>'Onze familiewortels','together'=>'Samen'];
+$configFile=dirname(__DIR__).'/family-private/config.php';
+try {
+ if(!is_file($configFile))throw new RuntimeException();
+ $config=require $configFile;
+ $db=new PDO($config['dsn'],$config['user'],$config['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+} catch(Throwable $e){http_response_code(503);echo '<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="style.css"><main class="shell"><section class="card"><h1>Ons familiehuis</h1><p>De besloten familiewebsite wordt voorbereid. Binnenkort kan je aanmelden.</p></section></main>';exit;}
+function q($sql,$args=[]){global $db;$s=$db->prepare($sql);$s->execute($args);return $s;}
+function user($id){return q('SELECT * FROM members WHERE id=? AND active=1',[$id])->fetch();}
+$me=null;
+if(isset($_SESSION['uid'],$_SESSION['until']) && $_SESSION['until']>=time()){
+ $me=user($_SESSION['uid']);if($me && (int)$me['auth_version']!==(int)($_SESSION['version']??0))$me=null;
+}
+if(!$me && preg_match('/^[a-f0-9]{64}$/D',$_COOKIE['family_remember']??'')){
+ $hash=hash('sha256',$_COOKIE['family_remember']);
+ $r=q('SELECT * FROM remember_tokens WHERE token_hash=? AND expires_epoch>?',[$hash,time()])->fetch();
+ if($r && ($u=user($r['member_id'])) && (int)$u['auth_version']===(int)$r['auth_version']){
+  session_regenerate_id(true);$_SESSION['uid']=$u['id'];$_SESSION['version']=$u['auth_version'];$_SESSION['until']=(int)$r['expires_epoch'];$me=$u;
+ }
+}
+if(!$me){unset($_SESSION['uid'],$_SESSION['until'],$_SESSION['version']);}
+$_SESSION['csrf']??=token();
+$page=$_GET['page']??'home';$err='';
+if($_SERVER['REQUEST_METHOD']==='POST'){
+ if(!hash_equals($_SESSION['csrf'],(string)($_POST['csrf']??'')))fail('Ongeldig formulier.');
+ $action=$_POST['action']??'';
+ if($action==='login'&&!$me){
+  $email=strtolower(trim($_POST['email']??''));$ip=hash('sha256',$_SERVER['REMOTE_ADDR']??'');
+  q('DELETE FROM login_attempts WHERE created_at < NOW()-INTERVAL 1 DAY');
+  $count=q('SELECT COUNT(*) FROM login_attempts WHERE (ip_hash=? OR email_hash=?) AND created_at>NOW()-INTERVAL 15 MINUTE',[$ip,hash('sha256',$email)])->fetchColumn();
+  if($count>=10){$err='Te veel pogingen. Probeer later opnieuw.';}
+  else{
+   q('INSERT INTO login_attempts(ip_hash,email_hash) VALUES(?,?)',[$ip,hash('sha256',$email)]);
+   $u=q('SELECT * FROM members WHERE email=? AND active=1',[$email])->fetch();
+   if($u && password_verify($_POST['password']??'',$u['password_hash'])){
+    if(isset($_COOKIE['family_remember']))q('DELETE FROM remember_tokens WHERE token_hash=?',[hash('sha256',$_COOKIE['family_remember'])]);cookie('',time()-3600);session_regenerate_id(true);$_SESSION['csrf']=token();$_SESSION['uid']=$u['id'];$_SESSION['version']=$u['auth_version'];$_SESSION['until']=time()+86400*($u['must_change']?1:(!empty($_POST['remember'])?90:1));
+    if(!empty($_POST['remember'])&&!$u['must_change']){$t=token();q('INSERT INTO remember_tokens(member_id,token_hash,auth_version,expires_at,expires_epoch) VALUES(?,?,?,?,?)',[$u['id'],hash('sha256',$t),$u['auth_version'],date('Y-m-d H:i:s',$_SESSION['until']),$_SESSION['until']]);cookie($t,$_SESSION['until']);}
+    go($u['must_change']?'profile':'home');
+   } $err='E-mailadres of wachtwoord is onjuist.';
+  }
+ }elseif($me){
+  if($action==='logout'){if(isset($_COOKIE['family_remember']))q('DELETE FROM remember_tokens WHERE token_hash=?',[hash('sha256',$_COOKIE['family_remember'])]);cookie('',time()-3600);$_SESSION=[];session_destroy();go('login');}
+  if($action==='password'){
+   $pw=$_POST['password']??'';if(!password_verify($_POST['current']??'',$me['password_hash'])||strlen($pw)<12||strlen($pw)>200)$err='Controleer je huidige wachtwoord. Minstens 12 tekens voor het nieuwe.';
+   else{q('UPDATE members SET password_hash=?,must_change=0,auth_version=auth_version+1 WHERE id=?',[password_hash($pw,PASSWORD_DEFAULT),$me['id']]);q('DELETE FROM remember_tokens WHERE member_id=?',[$me['id']]);cookie('',time()-3600);$_SESSION['version']=(int)$me['auth_version']+1;$_SESSION['until']=time()+86400;go('home');}
+  }elseif($me['must_change']){go('profile');}
+  elseif($action==='theme'){if(isset($themes[$_POST['theme']??'']))q('UPDATE members SET theme=? WHERE id=?',[$_POST['theme'],$me['id']]);go();}
+  elseif($action==='profile'){
+   $name=trim($_POST['name']??'');if(!$name||strlen($name)>120)fail('Ongeldige naam.');
+   $birthday=$_POST['birthday']??'';if($birthday&&!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$birthday))fail('Ongeldige datum.');
+   $family=(int)($_POST['family']??0);if($family&&!q('SELECT id FROM families WHERE id=?',[$family])->fetch())fail('Onbekend gezin.');
+   q('UPDATE members SET name=?,birthday=?,phone=?,address=?,requested_family_id=? WHERE id=?',[$name,$birthday?:null,substr($_POST['phone']??'',0,80),substr($_POST['address']??'',0,500),$family?:null,$me['id']]);
+   if(!empty($_FILES['photo']['tmp_name'])){
+    $f=$_FILES['photo'];$type=(new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);$size=getimagesize($f['tmp_name']);
+    if($f['error']!==UPLOAD_ERR_OK||$f['size']>5000000||!in_array($type,['image/jpeg','image/png','image/webp'],true)||!$size||$size[0]*$size[1]>25000000)fail('Kies een geldige foto tot 5 MB.');
+    q('UPDATE members SET photo=?,photo_type=? WHERE id=?',[file_get_contents($f['tmp_name']),$type,$me['id']]);
+   }go('profile');
+  }elseif($me['role']==='admin'){
+   if($action==='family'){$name=trim($_POST['name']??'');if(!$name||strlen($name)>120)fail('Ongeldig gezin.');q('INSERT INTO families(name) VALUES(?)',[$name]);go('admin');}
+   if($action==='add'){
+    $email=strtolower(trim($_POST['email']??''));$name=trim($_POST['name']??'');$pw=$_POST['password']??'';
+    if(!filter_var($email,FILTER_VALIDATE_EMAIL)||!$name||strlen($name)>120||strlen($pw)<12||strlen($pw)>200)fail('Controleer naam, e-mail en tijdelijk wachtwoord.');
+    if(q('SELECT id FROM members WHERE email=?',[$email])->fetch())fail('E-mailadres bestaat al.');
+    q('INSERT INTO members(name,email,password_hash,must_change) VALUES(?,?,?,1)',[$name,$email,password_hash($pw,PASSWORD_DEFAULT)]);go('admin');
+   }
+   if(in_array($action,['manage','reset'],true)){
+    $id=(int)($_POST['id']??0);$u=q('SELECT * FROM members WHERE id=?',[$id])->fetch();if(!$u||$id==(int)$me['id'])fail('Niet toegestaan.');
+    if($action==='reset'){$pw=$_POST['password']??'';if(strlen($pw)<12||strlen($pw)>200)fail('Minstens 12 tekens.');q('UPDATE members SET password_hash=?,must_change=1,auth_version=auth_version+1 WHERE id=?',[password_hash($pw,PASSWORD_DEFAULT),$id]);}
+    else{$role=($_POST['role']??'')==='admin'?'admin':'member';$active=isset($_POST['active'])?1:0;$family=(int)($_POST['family']??0);if($family&&!q('SELECT id FROM families WHERE id=?',[$family])->fetch())fail('Onbekend gezin.');q('UPDATE members SET role=?,active=?,family_id=?,requested_family_id=NULL,auth_version=auth_version+1 WHERE id=?',[$role,$active,$family?:null,$id]);}
+    q('DELETE FROM remember_tokens WHERE member_id=?',[$id]);go('admin');
+   }
+  }else fail('Niet toegestaan.');
+ }
+}
+if($page==='cover'&&!empty($config['public_cover'])){$p=dirname(__DIR__).'/family-private/cover.jpg';if(is_file($p)){header('Content-Type: image/jpeg');readfile($p);exit;}}
+if(!$me)$page='login';elseif($me['must_change'])$page='profile';
+if($page==='photo'&&$me&&!$me['must_change']){$p=q('SELECT photo,photo_type FROM members WHERE id=? AND active=1',[(int)($_GET['id']??0)])->fetch();if(!$p||!$p['photo']){http_response_code(404);exit;}header('Content-Type: '.$p['photo_type']);echo $p['photo'];exit;}
+
+if($me && $page==='login')$page='home';
+if(!in_array($page,['login','home','profile','family','admin'],true))$page='home';
+if($page==='admin'&&(!$me||$me['role']!=='admin')){http_response_code(403);exit;}
+$theme=$me&&isset($themes[$me['theme']])?$me['theme']:'home';
+function fields($action){echo '<input type="hidden" name="csrf" value="'.h($_SESSION['csrf']).'"><input type="hidden" name="action" value="'.h($action).'">';}
+function families($selected=null){echo '<option value="0">Geen gezin</option>';foreach(q('SELECT * FROM families ORDER BY name') as $f)echo '<option value="'.h($f['id']).'" '.($selected==$f['id']?'selected':'').'>'.h($f['name']).'</option>';}
+?>
+<!doctype html><html lang="nl" data-theme="<?=h($theme)?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ons familiehuis</title><link rel="stylesheet" href="style.css"></head><body>
+<?php if(!$me): ?><main class="login"><section class="cover"><?php if(!empty($config['public_cover'])): ?><img src="?page=cover" alt="Familiefoto"><?php else: ?><div class="tree">🌿</div><?php endif; ?><div><span class="eyebrow">Samen verbonden</span><h1>Desmet – Van Wambeke</h1><p>Onze familie, onze verhalen, onze momenten.</p></div></section><section class="card loginform"><span class="eyebrow">Besloten familieportaal</span><h1>Welkom thuis.</h1><p>Meld je aan om verder te gaan.</p><?php if($err): ?><p class="error"><?=h($err)?></p><?php endif; ?><form method="post"><?php fields('login')?><label>E-mailadres<input type="email" name="email" required autocomplete="username"></label><label>Wachtwoord<input type="password" name="password" required autocomplete="current-password"></label><label class="check"><input type="checkbox" name="remember"> Onthoud mij (max. 90 dagen)</label><button>Aanmelden →</button></form><p class="muted">Wachtwoord vergeten? Vraag een beheerder om hulp.</p></section></main>
+<?php else: ?><header><a class="brand" href="?page=home">🌿 Desmet – Van Wambeke<span>ONS FAMILIEHUIS</span></a><?php if(!$me['must_change']): ?><nav><a href="?page=home">Home</a><a href="?page=family">Familie</a><a href="?page=profile">Mijn profiel</a><?php if($me['role']==='admin'): ?><a href="?page=admin">Beheer</a><?php endif; ?></nav><form method="post" class="theme"><?php fields('theme')?><label>Stijl<select name="theme"><?php foreach($themes as $k=>$v): ?><option value="<?=h($k)?>" <?=$theme===$k?'selected':''?>><?=h($v)?></option><?php endforeach;?></select></label><button>Toepassen</button></form><?php endif; ?><form method="post"><?php fields('logout')?><button class="secondary">Uitloggen</button></form></header><main class="shell">
+<?php if($err): ?><p class="error"><?=h($err)?></p><?php endif; ?>
+<?php if($page==='home'): ?><section class="hero"><div><span class="eyebrow">Ons familiehuis</span><h1>Welkom, <?=h(explode(' ',$me['name'])[0])?>!</h1><?php if($me['birthday']&&substr($me['birthday'],5)===date('m-d')): ?><p>🎉 Proficiat met je verjaardag!</p><?php else: ?><p>Fijn dat je er bent. Hier blijven we verbonden.</p><?php endif; ?></div><div class="ornament">🌿</div></section><div class="dashboard"><section class="card"><h2>📌 Prikbord</h2><p class="muted">Familienieuws en vastgepinde berichten volgen in fase 2.</p></section><section class="card"><h2>🎂 Verjaardagen binnenkort</h2><?php $births=q('SELECT name,birthday FROM members WHERE active=1 AND birthday IS NOT NULL')->fetchAll();$up=[];foreach($births as $b){$d=DateTimeImmutable::createFromFormat('!Y-m-d',date('Y').substr($b['birthday'],4));if(!$d)continue;$today=new DateTimeImmutable('today');if($d<$today)$d=$d->modify('+1 year');$up[]=['name'=>$b['name'],'days'=>$today->diff($d)->days];}usort($up,fn($a,$b)=>$a['days']<=>$b['days']);foreach(array_slice($up,0,5) as $b): ?><div class="line"><?=h($b['name'])?><span><?= $b['days']===0?'Vandaag':'Over '.h($b['days']).' dagen'?></span></div><?php endforeach;if(!$up): ?><p class="muted">Nog geen verjaardagen ingevuld.</p><?php endif;?></section><section class="card"><h2>Laatste nieuws</h2><p class="muted">Binnenkort delen we hier onze verhalen.</p></section><section class="card accent"><h2>✨ Wist je dat?</h2><p>Je kan bovenaan je eigen stijl kiezen. Iedereen heeft zijn eigen familiehuis!</p></section></div>
+<?php elseif($page==='profile'): ?><h1>Mijn profiel</h1><?php if(!$me['must_change']): ?><section class="card"><form method="post" enctype="multipart/form-data"><?php fields('profile')?><label>Naam<input name="name" required value="<?=h($me['name'])?>"></label><label>Geboortedatum<input type="date" name="birthday" value="<?=h($me['birthday'])?>"></label><label>Telefoon<input name="phone" value="<?=h($me['phone'])?>"></label><label>Adres<input name="address" value="<?=h($me['address'])?>"></label><label>Gezin aanvragen<select name="family"><?php families($me['requested_family_id']??$me['family_id'])?></select></label><label>Profielfoto<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label><button>Opslaan</button></form></section><?php endif; ?><section class="card"><h2>Wachtwoord wijzigen</h2><form method="post"><?php fields('password')?><label>Huidig wachtwoord<input name="current" type="password" required></label><label>Nieuw wachtwoord (min. 12 tekens)<input name="password" type="password" minlength="12" required></label><button>Wijzigen</button></form></section>
+<?php elseif($page==='family'): ?><h1>Onze familie</h1><div class="dashboard"><?php foreach(q('SELECT m.id,m.name,m.photo IS NOT NULL AS has_photo,f.name AS family FROM members m LEFT JOIN families f ON f.id=m.family_id WHERE m.active=1 ORDER BY f.name,m.name') as $u): ?><section class="card person"><?php if($u['has_photo']): ?><img src="?page=photo&id=<?=$u['id']?>" alt=""><?php else: ?><span class="avatar"><?=h(preg_split('//u',$u['name'],-1,PREG_SPLIT_NO_EMPTY)[0]??'?')?></span><?php endif; ?><div><h2><?=h($u['name'])?></h2><p><?=h($u['family']??'Nog geen gezin')?></p></div></section><?php endforeach;?></div>
+<?php elseif($page==='admin'): ?><h1>Familiebeheer</h1><div class="dashboard"><section class="card"><h2>Lid toevoegen</h2><form method="post"><?php fields('add')?><label>Naam<input name="name" required></label><label>E-mail<input name="email" type="email" required></label><label>Tijdelijk wachtwoord<input type="password" name="password" minlength="12" required></label><button>Toevoegen</button></form></section><section class="card"><h2>Gezin toevoegen</h2><form method="post"><?php fields('family')?><label>Naam gezin<input name="name" required></label><button>Toevoegen</button></form></section></div><?php foreach(q('SELECT id,name,email,role,active,family_id,requested_family_id FROM members ORDER BY name') as $u): ?><section class="card"><h2><?=h($u['name'])?></h2><p><?=h($u['email'])?></p><?php if($u['id']==$me['id']): ?><p>Jouw account</p><?php else: ?><form method="post"><?php fields('manage')?><input type="hidden" name="id" value="<?=$u['id']?>"><label>Rol<select name="role"><option value="member">Lid</option><option value="admin" <?=$u['role']==='admin'?'selected':''?>>Beheerder</option></select></label><label>Gezin (inclusief aanvraag)<select name="family"><?php families($u['requested_family_id']??$u['family_id'])?></select></label><label class="check"><input type="checkbox" name="active" <?=$u['active']?'checked':''?>> Actief</label><button>Bewaren</button></form><form method="post"><?php fields('reset')?><input type="hidden" name="id" value="<?=$u['id']?>"><label>Nieuw tijdelijk wachtwoord<input type="password" name="password" minlength="12" required></label><button class="secondary">Reset wachtwoord</button></form><?php endif;?></section><?php endforeach;?>
+<?php endif;?></main><?php endif;?></body></html>

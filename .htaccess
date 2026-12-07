@@ -1,0 +1,5 @@
+Options -Indexes
+DirectoryIndex index.php
+<FilesMatch "(?i)^(schema\.sql|README\.md|SETUP\.md|deploy-check\.txt|\.git.*)$">
+Require all denied
+</FilesMatch>
