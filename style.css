@@ -171,3 +171,14 @@ html,body{height:100%;margin:0}
  .login > .loginform{padding:24px;border-radius:0 0 var(--radius) var(--radius)}
  .loginform h1{font-size:2rem}
 }
+
+/* Consistent header controls: all three share a baseline and height. */
+header .theme{display:flex;align-items:center;gap:6px;width:auto;margin:0;flex:0 1 auto}
+header .theme label{display:flex;align-items:center;gap:7px;font-size:12px;line-height:1.2;white-space:nowrap}
+header .theme select,header .theme button,header>form:last-child button{height:36px;min-height:36px;box-sizing:border-box;font-size:12px;line-height:1.2;padding:0 10px;border-radius:8px;white-space:nowrap}
+header .theme select{width:auto;max-width:174px;min-width:0;background:var(--paper);color:var(--ink)}
+header .theme button{background:var(--paper);color:var(--ink);border:1px solid var(--line)}
+header>form:last-child{display:flex;align-items:center;margin:0}
+header>form:last-child button{background:transparent;color:inherit;border:1px solid currentColor}
+header>form:last-child button:hover{background:var(--paper);color:var(--ink)}
+@media(max-width:700px){header .theme{flex:1 1 auto;min-width:0;gap:5px}header .theme label{min-width:0;flex:1}header .theme select{flex:1;width:100%;max-width:160px}header .theme select,header .theme button,header>form:last-child button{height:34px;min-height:34px;padding:0 8px;font-size:11px}}
