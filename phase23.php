@@ -55,8 +55,8 @@ function saveContactRows($rows,$me): array {
  global $db;
  $added=0;$updated=0;$skipped=0;$doubles=0;$invalidSecondary=0;$unmatched=[];
  $db->beginTransaction();try{
- $people=q('SELECT * FROM family_people WHERE archived=0 FOR UPDATE')->fetchAll();
- $emailOwners=[];foreach($people as $p)foreach(['email','secondary_email'] as $k)if(!empty($p[$k]))$emailOwners[strtolower(trim($p[$k]))]=(int)$p['id'];
+ $people=q('SELECT * FROM family_people WHERE archived=0 ORDER BY id FOR UPDATE')->fetchAll();
+ $emailOwners=[];foreach($people as $p)foreach(['email','secondary_email'] as $k)if(!empty($p[$k]))$emailOwners[strtolower(trim($p[$k]))]??=(int)$p['id'];
  foreach(q('SELECT id,email FROM members') as $u){$p=q('SELECT id FROM family_people WHERE account_id=?',[$u['id']])->fetch();if($p)$emailOwners[strtolower(trim($u['email']))]=(int)$p['id'];}
  foreach($rows as $i=>$row){
  if($i===0&&contactHeader($row))continue;
