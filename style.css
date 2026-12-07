@@ -124,3 +124,6 @@ header select,header button{font-size:12px;padding:7px 9px;border-radius:8px}
 [data-theme=together] .footer-inner{background:transparent;box-shadow:none}
 .footer-inner{backdrop-filter:none}
 @media(max-width:700px){.masthead{background-size:auto 360px}.site-footer{background-size:auto 380px;min-height:110px}[data-theme=roots] .masthead-inner,[data-theme=together] .masthead-inner{display:block}[data-theme=roots] .masthead .crest,[data-theme=together] .masthead .crest{width:48px;height:42px}[data-theme=roots] .site-footer,[data-theme=together] .site-footer{background-size:100% 100%}}
+
+[data-theme=modern]{--nav:#173c60}[data-theme=album]{--nav:#4c5231}
+header .brand{display:block;position:relative;padding-left:34px}header .brand:before{content:"";position:absolute;left:0;top:0;width:29px;height:29px;background:var(--crest) center/contain no-repeat}header .brand span{margin-left:0}header .brand .brand-title{display:inline;font:inherit;letter-spacing:normal;margin:0}
