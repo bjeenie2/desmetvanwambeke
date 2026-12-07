@@ -90,3 +90,37 @@ header select,header button{font-size:12px;padding:7px 9px;border-radius:8px}
 [data-theme=roots] .site-footer{background:#173c2c;border-top:5px double #d6b56e}
 [data-theme=together]{--scene:radial-gradient(ellipse at 0% 0%,#f3b69b 0 12%,transparent 13%),radial-gradient(ellipse at 100% 0%,#75b9af 0 13%,transparent 14%),linear-gradient(#fff0ea,#fff7ef)}
 [data-theme=together] .site-footer{background:linear-gradient(115deg,#75b9af 0 15%,#e3cbe9 15% 80%,#efc16c 80%)}
+
+/* Separate header art from footer art: never repeat the complete scene behind the content. */
+.site-stage{background-image:none;background-color:var(--bg)}
+.masthead{background-image:var(--scene);background-position:center top;background-repeat:no-repeat;background-size:100% auto}
+.site-footer{background-image:var(--scene);background-position:center bottom;background-repeat:no-repeat;background-size:100% auto;min-height:clamp(145px,13vw,220px);margin-top:auto}
+[data-theme=modern] .site-stage{background-color:#e8f1fb;background-image:linear-gradient(#e5f0fb,#f1f6fc 65%,#e8f2fb)}
+[data-theme=modern] .masthead{background-color:#e5f0fb}
+[data-theme=modern] .site-footer{background-color:#c9a47e;background-image:var(--scene);background-position:center bottom;background-size:100% auto;box-shadow:none}
+[data-theme=roots]{--scene:url('assets/heritage-banner.svg');--bg:#f6ecd7;--paper:#fff9eb;--frame:#f4ead5;--nav:#123d2c;--gold:#9b7029}
+[data-theme=roots] .site-stage{background-image:url('assets/paper.svg');background-repeat:repeat;background-size:260px 220px}
+[data-theme=roots] .masthead{background-image:url('assets/heritage-banner.svg');background-size:cover}
+[data-theme=roots] .masthead:before,[data-theme=roots] .masthead:after{display:none}
+[data-theme=roots] .masthead .crest{width:85px;height:70px}
+[data-theme=roots] .masthead-inner{display:grid;grid-template-columns:85px auto;align-items:center;justify-content:center;column-gap:20px}
+[data-theme=roots] .masthead .crest{grid-row:1/4}
+[data-theme=roots] .masthead-sub,[data-theme=roots] .masthead p{grid-column:2}
+[data-theme=roots] .hero-art{border-color:#f5d98e;box-shadow:0 0 0 2px #a47a30,0 8px 18px #39261629}
+[data-theme=roots] header{box-shadow:0 0 0 1px #b68e47,0 5px 20px #32271526}
+[data-theme=roots] .notice{background:linear-gradient(110deg,#123d2c,#2d6244);border-color:#c3a35b}
+[data-theme=roots] .site-footer{background:#143c2d url('assets/heritage-footer.svg') center/100% 100% no-repeat;border:0;color:#f5deb1;padding-top:65px}
+[data-theme=roots] .footer-inner{background:none;box-shadow:none}
+[data-theme=together]{--scene:url('assets/samen-banner.svg');--bg:#fff1e9;--frame:#fff8f1;--paper:#fffaf4;--nav:#fffaf4;--gold:#d89d32}
+[data-theme=together] .masthead{background-image:url('assets/samen-banner.svg');background-size:cover}
+[data-theme=together] .masthead-inner{display:grid;grid-template-columns:80px auto;align-items:center;justify-content:center;column-gap:18px}
+[data-theme=together] .masthead .crest{width:80px;height:80px;grid-row:1/4}
+[data-theme=together] .masthead-sub,[data-theme=together] .masthead p{grid-column:2}
+[data-theme=together] .masthead h1{font-weight:850;letter-spacing:-.045em}
+[data-theme=together] .hero{background:radial-gradient(ellipse at 0% 115%,#f0c274 0 18%,transparent 19%),radial-gradient(ellipse at 95% 100%,#d2b6de 0 28%,transparent 29%),linear-gradient(115deg,#ffe3d2,#fff1e7)}
+[data-theme=together] .notice{background:linear-gradient(115deg,#805992,#ad86b7)}
+[data-theme=together] .birthdays{background:#fffaf4}
+[data-theme=together] .site-footer{background:#fff1e9 url('assets/samen-footer.svg') center/100% 100% no-repeat;color:#48264e;padding-top:55px}
+[data-theme=together] .footer-inner{background:transparent;box-shadow:none}
+.footer-inner{backdrop-filter:none}
+@media(max-width:700px){.masthead{background-size:auto 360px}.site-footer{background-size:auto 380px;min-height:110px}[data-theme=roots] .masthead-inner,[data-theme=together] .masthead-inner{display:block}[data-theme=roots] .masthead .crest,[data-theme=together] .masthead .crest{width:48px;height:42px}[data-theme=roots] .site-footer,[data-theme=together] .site-footer{background-size:100% 100%}}
