@@ -16,10 +16,11 @@ function accountMailSend($to,$subject,$body): bool {
 }
 function accountInvitePeople(): array {
  $used=[];foreach(q('SELECT email FROM members') as $m)$used[strtolower(trim($m['email']))]=true;
- $rows=q('SELECT p.id,p.name,p.first_name,p.email,p.account_id,m.active,m.must_change,(SELECT MAX(expires_epoch) FROM family_invites i WHERE i.person_id=p.id) AS invite_expiry,(SELECT MAX(created_at) FROM family_invite_mail_log l WHERE l.person_id=p.id AND l.accepted=1) AS sent_at,(SELECT accepted FROM family_invite_mail_log l WHERE l.person_id=p.id ORDER BY id DESC LIMIT 1) AS last_result FROM family_people p LEFT JOIN members m ON m.id=p.account_id WHERE p.archived=0 ORDER BY p.name,p.id')->fetchAll();
+ $rows=q('SELECT p.id,p.name,p.first_name,p.email,p.account_id,p.deceased,p.pending_role,m.active,m.must_change,(SELECT MAX(expires_epoch) FROM family_invites i WHERE i.person_id=p.id) AS invite_expiry,(SELECT MAX(created_at) FROM family_invite_mail_log l WHERE l.person_id=p.id AND l.accepted=1) AS sent_at,(SELECT accepted FROM family_invite_mail_log l WHERE l.person_id=p.id ORDER BY id DESC LIMIT 1) AS last_result FROM family_people p LEFT JOIN members m ON m.id=p.account_id WHERE p.archived=0 ORDER BY p.name,p.id')->fetchAll();
  $counts=[];foreach($rows as $p){$e=strtolower(trim((string)$p['email']));if(!$p['account_id']&&filter_var($e,FILTER_VALIDATE_EMAIL))$counts[$e]=($counts[$e]??0)+1;}
  foreach($rows as &$p){$e=strtolower(trim((string)$p['email']));$p['email']=$e;$eligible=false;
- if($p['account_id'])$status=!$p['active']?'Account geblokkeerd':($p['must_change']?'Wachtwoord instellen':'Account actief');
+ if($p['deceased'])$status='Overleden – niet uitnodigen';
+ elseif($p['account_id'])$status=!$p['active']?'Account geblokkeerd':($p['must_change']?'Wachtwoord instellen':'Account actief');
  elseif(!filter_var($e,FILTER_VALIDATE_EMAIL))$status='Geen geldig mailadres';
  elseif(isset($used[$e])||($counts[$e]??0)>1)$status='Dubbel mailadres – controleer';
  else{$eligible=true;if($p['last_result']!==null&&!(int)$p['last_result'])$status='Laatste verzending mislukt';elseif($p['invite_expiry']&&$p['invite_expiry']>time())$status=$p['sent_at']?'Uitnodiging aangeboden':'Link voorbereid';elseif($p['invite_expiry'])$status='Link verlopen';else $status='Nog niet uitgenodigd';}
