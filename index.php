@@ -23,6 +23,21 @@ try {
  $db=new PDO($config['dsn'],$config['user'],$config['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
 } catch(Throwable $e){http_response_code(503);echo '<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="style.css"><main class="shell"><section class="card"><h1>Ons familiehuis</h1><p>De besloten familiewebsite wordt voorbereid. Binnenkort kan je aanmelden.</p></section></main>';exit;}
 function q($sql,$args=[]){global $db;$s=$db->prepare($sql);$s->execute($args);return $s;}
+// One-time provisioning requires a private server-side file; no public setup form.
+$bootstrap=dirname(__DIR__).'/family-private/bootstrap.php';
+if(is_file($bootstrap) && (int)q("SELECT COUNT(*) FROM members")->fetchColumn()===0){
+ if((int)q("SELECT GET_LOCK('dvw_initial_admin',5)")->fetchColumn()===1){
+  try {
+   if(is_file($bootstrap) && (int)q("SELECT COUNT(*) FROM members")->fetchColumn()===0){
+    $b=require $bootstrap;
+    if(is_array($b) && filter_var($b['email']??'',FILTER_VALIDATE_EMAIL) && is_string($b['password']??null) && strlen($b['password'])>=12 && strlen($b['password'])<=72 && $b['password']!=='KIES_EEN_UNIEK_TIJDELIJK_WACHTWOORD'){
+     q("INSERT INTO members(name,email,password_hash,role,must_change) VALUES(?,?,?,'admin',1)",[$b['name']??'Beheerder',strtolower(trim($b['email'])),password_hash($b['password'],PASSWORD_DEFAULT)]);
+     @unlink($bootstrap);
+    }
+   }
+  } finally {q("SELECT RELEASE_LOCK('dvw_initial_admin')");}
+ }
+}
 function user($id){return q('SELECT * FROM members WHERE id=? AND active=1',[$id])->fetch();}
 $me=null;
 if(isset($_SESSION['uid'],$_SESSION['until']) && $_SESSION['until']>=time()){
