@@ -60,3 +60,60 @@ document.addEventListener('DOMContentLoaded',()=>{
  let printZoom=null;window.addEventListener('beforeprint',()=>{if(!document.body.classList.contains('tree-printing'))return;printZoom={zoom,fitMode,left:viewport.scrollLeft,top:viewport.scrollTop};apply(Math.min(1,1480/baseWidth,980/baseHeight));});window.addEventListener('afterprint',()=>{if(printZoom){fitMode=printZoom.fitMode;apply(printZoom.zoom);viewport.scrollLeft=printZoom.left;viewport.scrollTop=printZoom.top;printZoom=null;}});
  redraw();viewport.scrollLeft=Math.max(0,(viewport.scrollWidth-viewport.clientWidth)/2);window.addEventListener('resize',redraw);window.addEventListener('load',redraw);
 });
+document.addEventListener('DOMContentLoaded', () => {
+ const galleries = document.querySelectorAll('.community-gallery');
+ if (!galleries.length || typeof HTMLDialogElement === 'undefined') return;
+ const viewer = document.createElement('dialog');
+ viewer.className = 'photo-viewer';
+ viewer.setAttribute('aria-label', 'Foto bekijken');
+ viewer.innerHTML = '<div class="photo-viewer-top"><span class="photo-counter" aria-live="polite"></span><button type="button" class="photo-close" aria-label="Sluiten">×</button></div><div class="photo-viewer-stage"><button type="button" class="photo-prev" aria-label="Vorige foto">‹</button><img alt=""><button type="button" class="photo-next" aria-label="Volgende foto">›</button></div><p class="photo-caption"></p>';
+ document.body.append(viewer);
+ const image = viewer.querySelector('img');
+ const prev = viewer.querySelector('.photo-prev');
+ const next = viewer.querySelector('.photo-next');
+ let links = [], index = 0, opener = null;
+ function show(i) {
+  index = (i + links.length) % links.length;
+  const link = links[index], caption = link.closest('figure')?.querySelector('figcaption')?.textContent || link.querySelector('img').alt;
+  image.src = link.href;
+  image.alt = caption;
+  viewer.querySelector('.photo-caption').textContent = caption;
+  viewer.querySelector('.photo-counter').textContent = (index + 1) + ' / ' + links.length;
+  prev.hidden = next.hidden = links.length < 2;
+ }
+ for (const gallery of galleries) gallery.addEventListener('click', event => {
+  const link = event.target.closest('a.community-image');
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  links = [...gallery.querySelectorAll('a.community-image')];
+  opener = link;
+  show(links.indexOf(link));
+  viewer.showModal();
+ });
+ prev.addEventListener('click', () => show(index - 1));
+ next.addEventListener('click', () => show(index + 1));
+ viewer.querySelector('.photo-close').addEventListener('click', () => viewer.close());
+ viewer.addEventListener('click', event => { if (event.target === viewer) viewer.close(); });
+ viewer.addEventListener('close', () => { image.removeAttribute('src'); opener?.focus(); });
+ viewer.addEventListener('keydown', event => {
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+   event.preventDefault(); show(index + (event.key === 'ArrowLeft' ? -1 : 1));
+  }
+ });
+ let touchX = null;
+ image.addEventListener('touchstart', event => { touchX = event.changedTouches[0].clientX; }, {passive:true});
+ image.addEventListener('touchend', event => {
+  if (touchX === null) return;
+  const delta = event.changedTouches[0].clientX - touchX;
+  if (Math.abs(delta) > 50) show(index + (delta < 0 ? 1 : -1));
+  touchX = null;
+ }, {passive:true});
+});
+
+function revealRejectedEvent() {
+ const target = document.getElementById(location.hash.slice(1));
+ const group = target?.closest('.rejected-events');
+ if (group) { group.open = true; target.scrollIntoView({block:'start'}); }
+}
+document.addEventListener('DOMContentLoaded', revealRejectedEvent);
+window.addEventListener('hashchange', revealRejectedEvent);

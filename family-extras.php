@@ -8,13 +8,23 @@ function familyExtrasSchema(): void {
  q("CREATE TABLE IF NOT EXISTS family_event_rsvps(event_id INT NOT NULL,member_id INT NOT NULL,response VARCHAR(10) NOT NULL,adults INT NOT NULL DEFAULT 0,children INT NOT NULL DEFAULT 0,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,PRIMARY KEY(event_id,member_id),FOREIGN KEY(event_id) REFERENCES family_events(id) ON DELETE CASCADE,FOREIGN KEY(member_id) REFERENCES members(id) ON DELETE CASCADE) ENGINE=InnoDB");
 }
 function familyPrimaryAdmin(): int {return (int)q("SELECT MIN(id) FROM members WHERE role='admin' AND active=1")->fetchColumn();}
-function familyPhotoData(): ?array {
+function familyPhotoData(bool $standalone=false): ?array {
+ try {
  $f=$_FILES['person_photo']??null;if(!$f||$f['error']===UPLOAD_ERR_NO_FILE)$f=$_FILES['person_camera']??null;if(!$f||$f['error']===UPLOAD_ERR_NO_FILE)return null;
- if($f['error']!==UPLOAD_ERR_OK||!is_uploaded_file($f['tmp_name'])||$f['size']>5000000)fail('Kies een geldige foto tot 5 MB.');
- $mime=(new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);$size=@getimagesize($f['tmp_name']);if(!in_array($mime,['image/jpeg','image/png','image/webp'],true)||!$size||$size[0]*$size[1]>25000000)fail('Gebruik JPG, PNG of WebP.');
+ if($f['error']!==UPLOAD_ERR_OK||!is_uploaded_file($f['tmp_name'])||$f['size']>5000000)throw new RuntimeException('Kies een geldige foto tot 5 MB.');
+ $mime=(new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);$size=@getimagesize($f['tmp_name']);if(!in_array($mime,['image/jpeg','image/png','image/webp'],true)||!$size||$size[0]*$size[1]>25000000)throw new RuntimeException('Gebruik JPG, PNG of WebP.');
  return [$mime,file_get_contents($f['tmp_name'])];
+ } catch(RuntimeException $e){if($standalone)throw $e;fail($e->getMessage());}
 }
-function familyStorePhoto($id,$photo): void {if($photo)q('INSERT INTO family_person_photos(person_id,mime,image) VALUES(?,?,?) ON DUPLICATE KEY UPDATE mime=VALUES(mime),image=VALUES(image)',[$id,...$photo]);}
+function familyStorePhoto($id,$photo): void {
+ if(!$photo)return;
+ global $db;
+ $stmt=$db->prepare('INSERT INTO family_person_photos(person_id,mime,image) VALUES(?,?,?) ON DUPLICATE KEY UPDATE mime=VALUES(mime),image=VALUES(image)');
+ $stmt->bindValue(1,$id,PDO::PARAM_INT);
+ $stmt->bindValue(2,$photo[0]);
+ $stmt->bindValue(3,$photo[1],PDO::PARAM_LOB);
+ $stmt->execute();
+}
 function familyDeathInput($birthday): array {
  $dead=isset($_POST['deceased'])?1:0;$date=trim((string)($_POST['death_date']??''));if(!$dead)$date='';
  if($date&&(!validBirthday($date)||($birthday&&$date<$birthday)))fail('Controleer de overlijdensdatum.');
@@ -45,7 +55,7 @@ function familyContactInputs($p): void {
 }
 function familyPhotoInput($p): void {
  if(!empty($p['id'])&&(familyPersonPhotoExists($p['id'])||(!empty($p['account_id'])&&q('SELECT id FROM members WHERE id=? AND active=1 AND photo IS NOT NULL',[$p['account_id']])->fetch())))echo '<img class="avatar" src="'.h(familyPhotoUrl($p)).'" alt="Profielfoto" loading="lazy">';
- echo '<div class="profile-camera"><label>Profielfoto (max. 5 MB)<input type="file" name="person_photo" accept="image/jpeg,image/png,image/webp"></label><button type="button" class="secondary camera-start" hidden>📷 Maak een foto</button><label class="camera-native" hidden>Maak een foto met je camera<input type="file" name="person_camera" accept="image/*" capture="user"></label><div class="camera-panel" hidden><video autoplay muted playsinline></video><canvas hidden></canvas><div class="community-inline"><button type="button" class="camera-shot">Foto maken</button><button type="button" class="secondary camera-retry" hidden>Opnieuw</button><button type="button" class="secondary camera-close">Sluiten</button></div></div><p class="muted camera-status" role="status" aria-live="polite"></p></div>';
+ echo '<div class="profile-camera"><label>Profielfoto (max. 5 MB)<input type="file" name="person_photo" accept="image/*"></label><button type="button" class="secondary camera-start" hidden>📷 Maak een foto</button><label class="camera-native" hidden>Maak een foto met je camera<input type="file" name="person_camera" accept="image/*" capture="user"></label><div class="camera-panel" hidden><video autoplay muted playsinline></video><canvas hidden></canvas><div class="community-inline"><button type="button" class="camera-shot">Foto maken</button><button type="button" class="secondary camera-retry" hidden>Opnieuw</button><button type="button" class="secondary camera-close">Sluiten</button></div></div><p class="muted camera-status" role="status" aria-live="polite"></p></div>';
 }
 function familyAdminFields($p): void {
  echo '<label class="check"><input type="checkbox" name="deceased" '.(!empty($p['deceased'])?'checked':'').'> Overleden familielid</label><label>Overlijdensdatum (optioneel)<input type="date" name="death_date" value="'.h($p['death_date']??'').'"></label>';familyPhotoInput($p);
@@ -59,10 +69,23 @@ function familyRoleForm($p,$me): void {
  echo '</section>';
 }
 function familyExtrasActions($me,$action): void {
- if(!in_array($action,['family_role','family_contact_save','event_save','event_cancel','event_rsvp'],true))return;communityMember($me);global $db;
+ if(!in_array($action,['family_role','family_contact_save','family_photo_save','event_save','event_cancel','event_rsvp'],true))return;communityMember($me);global $db;
  if($action==='family_role'){
   phaseAdmin($me);if(!isset($_POST['confirm_role']))fail('Bevestig de rechtenwijziging.');$id=(int)($_POST['id']??0);$role=$_POST['role']??'';if(!in_array($role,['admin','member'],true))fail('Ongeldige rol.');
   $db->beginTransaction();try{$p=q('SELECT * FROM family_people WHERE id=? AND archived=0 AND deceased=0 FOR UPDATE',[$id])->fetch();if(!$p)throw new RuntimeException();if($p['account_id']){$u=q('SELECT id FROM members WHERE id=? FOR UPDATE',[$p['account_id']])->fetch();if(!$u||(int)$u['id']===(int)$me['id']||(int)$u['id']===familyPrimaryAdmin())throw new RuntimeException();q('UPDATE members SET role=?,auth_version=auth_version+1 WHERE id=?',[$role,$u['id']]);q('DELETE FROM remember_tokens WHERE member_id=?',[$u['id']]);}q('UPDATE family_people SET pending_role=? WHERE id=?',[$role,$id]);$db->commit();}catch(Throwable $e){if($db->inTransaction())$db->rollBack();fail('Rol kon niet worden aangepast.');}$_SESSION['extras_notice']='Rol opgeslagen.';header('Location: ?page=people&person='.$id,true,303);exit;
+ }
+ if($action==='family_photo_save'){
+  $id=(int)($_POST['id']??0);
+  $person=q('SELECT * FROM family_people WHERE id=? AND archived=0 AND deceased=0',[$id])->fetch();
+  if(!$person||((int)$person['account_id']!==(int)$me['id']&&!familyCanEditChild($me,$person)))fail('Niet toegestaan.');
+  try {
+   $photo=familyPhotoData(true);
+   if(!$photo)familyExtrasGo('profile','Selecteer eerst een foto.');
+   familyStorePhoto($id,$photo);
+  } catch(RuntimeException $e) {
+   familyExtrasGo('profile',$e instanceof PDOException?'De foto kon niet worden opgeslagen. Probeer een kleinere foto.':$e->getMessage());
+  }
+  familyExtrasGo('profile','Profielfoto opgeslagen.');
  }
  if($action==='family_contact_save'){
   $id=(int)($_POST['id']??0);$p=q('SELECT * FROM family_people WHERE id=? AND archived=0',[$id])->fetch();$own=$p&&(int)$p['account_id']===(int)$me['id'];if(!$own&&!familyCanEditChild($me,$p))fail('Niet toegestaan.');
@@ -83,10 +106,17 @@ function familyExtrasActions($me,$action): void {
  else{if(!$e||$e['approval_status']!=='approved'||$e['cancelled']||strtotime($e['ends_at']?:$e['starts_at'])<time())fail('Aanmelden is niet meer mogelijk.');$response=$_POST['response']??'';if(!in_array($response,['yes','no','maybe'],true))fail('Ongeldig antwoord.');$adults=(int)($_POST['adults']??0);$children=(int)($_POST['children']??0);if($response==='no')$adults=$children=0;elseif($adults<0||$children<0||$adults+$children<1||$adults+$children>50)fail('Vul een geldig aantal personen in.');q('INSERT INTO family_event_rsvps(event_id,member_id,response,adults,children) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE response=VALUES(response),adults=VALUES(adults),children=VALUES(children)',[$id,$me['id'],$response,$adults,$children]);}
  familyExtrasGo('events','Opgeslagen.');
 }
+function familyStandalonePhoto($p): void {
+ echo '<section class="card"><h2>Profielfoto</h2><form method="post" enctype="multipart/form-data">';
+ fields('family_photo_save');
+ echo '<input type="hidden" name="id" value="'.(int)$p['id'].'">';
+ familyPhotoInput($p);
+ echo '<button>Profielfoto opslaan</button></form></section>';
+}
 function familyProfilePage($me): void {
  familyExtrasFlash();echo '<h1>Mijn profiel</h1>';if(!$me['must_change'])echo '<section class="card"><h2>Onze familie-app</h2><button type="button" id="install-app" hidden>Installeer familiehuis</button><p id="install-help" class="install-help">Op iPhone: open in Safari, tik op Delen en kies Zet op beginscherm. Op Android of desktop: kies Installeren in het browsermenu indien beschikbaar.</p></section>';
- if(!$me['must_change']){$p=q('SELECT * FROM family_people WHERE account_id=? AND archived=0',[$me['id']])->fetch();if($p){echo '<section class="card"><h2>Mijn contactgegevens</h2><p class="muted">Je contactmailadres is niet hetzelfde als je loginadres. Aanmelden blijft via '.h($me['email']).'.</p><form method="post" enctype="multipart/form-data">';fields('family_contact_save');echo '<input type="hidden" name="id" value="'.(int)$p['id'].'"><div class="extras-fields">';familyContactInputs($p);echo '</div><label>Gezin aanvragen<select name="family">';families($me['requested_family_id']??$me['family_id']);echo '</select></label>';familyPhotoInput($p);echo '<button>Opslaan</button></form></section>';
- $children=q('SELECT c.* FROM family_parent_links l JOIN family_people c ON c.id=l.child_id WHERE l.parent_id=? AND c.archived=0 AND c.deceased=0 ORDER BY c.birthday',[$p['id']])->fetchAll();$children=array_filter($children,fn($c)=>familyCanEditChild($me,$c));if($children){echo '<h2>Mijn minderjarige kinderen</h2>';foreach($children as $c){echo '<details class="card"><summary>'.h($c['name']).'</summary><form method="post" enctype="multipart/form-data">';fields('family_contact_save');echo '<input type="hidden" name="id" value="'.(int)$c['id'].'"><div class="extras-fields">';familyContactInputs($c);echo '</div>';familyPhotoInput($c);echo '<button>Profiel bewaren</button></form></details>';}}}}
+ if(!$me['must_change']){$p=q('SELECT * FROM family_people WHERE account_id=? AND archived=0',[$me['id']])->fetch();if($p){echo '<section class="card"><h2>Mijn contactgegevens</h2><p class="muted">Je contactmailadres is niet hetzelfde als je loginadres. Aanmelden blijft via '.h($me['email']).'.</p><form method="post" enctype="multipart/form-data">';fields('family_contact_save');echo '<input type="hidden" name="id" value="'.(int)$p['id'].'"><div class="extras-fields">';familyContactInputs($p);echo '</div><label>Gezin aanvragen<select name="family">';families($me['requested_family_id']??$me['family_id']);echo '</select></label>';echo '<button>Opslaan</button></form></section>';familyStandalonePhoto($p);
+ $children=q('SELECT c.* FROM family_parent_links l JOIN family_people c ON c.id=l.child_id WHERE l.parent_id=? AND c.archived=0 AND c.deceased=0 ORDER BY c.birthday',[$p['id']])->fetchAll();$children=array_filter($children,fn($c)=>familyCanEditChild($me,$c));if($children){echo '<h2>Mijn minderjarige kinderen</h2>';foreach($children as $c){echo '<details class="card"><summary>'.h($c['name']).'</summary><form method="post" enctype="multipart/form-data">';fields('family_contact_save');echo '<input type="hidden" name="id" value="'.(int)$c['id'].'"><div class="extras-fields">';familyContactInputs($c);echo '</div>';echo '<button>Profiel bewaren</button></form>';familyStandalonePhoto($c);echo '</details>';}}}}
  echo '<section class="card"><h2>Wachtwoord wijzigen</h2><form method="post">';fields('password');echo '<label>Huidig wachtwoord<input name="current" type="password" autocomplete="current-password" required></label><label>Nieuw wachtwoord (min. 12 tekens)<input name="password" type="password" autocomplete="new-password" minlength="12" required></label><button>Wijzigen</button></form></section>';
 }
 function familyDirectoryPage(): void {
@@ -100,11 +130,17 @@ function familyEventsPage($me): void {
  familyExtrasFlash();echo '<h1>Familieactiviteiten</h1><p><a href="?page=calendar">Bekijk activiteiten- en verjaardagskalender →</a></p><section class="card"><details><summary>Nieuwe activiteit</summary>';familyEventForm();echo '</details></section>';
  $events=q('SELECT e.*,m.name AS author FROM family_events e LEFT JOIN members m ON m.id=e.author_id WHERE (e.approval_status=\'approved\' OR e.author_id=? OR ?=1) ORDER BY e.cancelled, e.starts_at>=NOW() DESC,e.starts_at ASC',[$me['id'],$me['role']==='admin'?1:0])->fetchAll();
  if(!$events)echo '<section class="card"><p>Nog geen activiteiten. Plan het volgende familiefeest!</p></section>';
- foreach($events as $e){$id=(int)$e['id'];$r=q('SELECT r.*,m.name FROM family_event_rsvps r JOIN members m ON m.id=r.member_id WHERE r.event_id=? ORDER BY m.name',[$id])->fetchAll();$mine=null;$a=0;$c=0;$maybe=0;$no=0;foreach($r as $v){if((int)$v['member_id']===(int)$me['id'])$mine=$v;if($v['response']==='yes'){$a+=(int)$v['adults'];$c+=(int)$v['children'];}elseif($v['response']==='maybe')$maybe++;else $no++;}
+ $rejected=array_filter($events,fn($e)=>$e['approval_status']==='rejected');
+ foreach([array_filter($events,fn($e)=>$e['approval_status']!=='rejected'),$rejected] as $groupIndex=>$group){
+ if(!$group)continue;
+ if($groupIndex)echo '<details class="card rejected-events"><summary>Afgewezen activiteiten ('.count($group).')</summary>';
+ foreach($group as $e){$id=(int)$e['id'];$r=q('SELECT r.*,m.name FROM family_event_rsvps r JOIN members m ON m.id=r.member_id WHERE r.event_id=? ORDER BY m.name',[$id])->fetchAll();$mine=null;$a=0;$c=0;$maybe=0;$no=0;foreach($r as $v){if((int)$v['member_id']===(int)$me['id'])$mine=$v;if($v['response']==='yes'){$a+=(int)$v['adults'];$c+=(int)$v['children'];}elseif($v['response']==='maybe')$maybe++;else $no++;}
  echo '<section class="card" id="event-'.$id.'"><h2>'.h($e['title']).($e['cancelled']?' · Geannuleerd':'').($e['approval_status']==='pending'?' · Wacht op goedkeuring':($e['approval_status']==='rejected'?' · Afgewezen':'')).'</h2><p><strong>📅 '.h(date('d/m/Y · H:i',strtotime($e['starts_at']))).'</strong>'.($e['ends_at']?' – '.h(date('d/m/Y · H:i',strtotime($e['ends_at']))):'').'</p><p>📍 '.h($e['location']?:'Locatie volgt').'</p><p class="community-body">'.h($e['description']).'</p><p class="muted">Georganiseerd door '.h($e['author']??'familielid').'</p><p><strong>'.$a.' volwassenen · '.$c.' kinderen aanwezig</strong> · '.$maybe.' misschien · '.$no.' afwezig</p>';
  if(!$e['cancelled']&&$e['approval_status']==='approved')echo '<p><a href="?page=event_ics&amp;id='.$id.'">Toevoegen aan mijn agenda (.ics) →</a></p>';
  if(!$e['cancelled']&&$e['approval_status']==='approved'&&strtotime($e['ends_at']?:$e['starts_at'])>=time()){echo '<form method="post">';fields('event_rsvp');echo '<input type="hidden" name="id" value="'.$id.'"><label>Mijn antwoord<select name="response">';foreach(['yes'=>'Ik kom','maybe'=>'Misschien','no'=>'Ik kom niet'] as $k=>$label)echo '<option value="'.$k.'" '.(($mine['response']??'')===$k?'selected':'').'>'.h($label).'</option>';echo '</select></label><div class="extras-fields"><label>Volwassenen (inclusief jezelf)<input name="adults" type="number" min="0" max="50" value="'.h($mine['adults']??1).'"></label><label>Kinderen<input name="children" type="number" min="0" max="50" value="'.h($mine['children']??0).'"></label></div><button>Antwoord bewaren</button></form>';}
  if(communityOwner($me,$e)){echo '<details><summary>Deelnemers en beheer</summary>';foreach($r as $v)echo '<div class="line"><span>'.h($v['name']).'</span><span>'.h(['yes'=>'Aanwezig','no'=>'Afwezig','maybe'=>'Misschien'][$v['response']]??'').' · '.(int)$v['adults'].' volw. · '.(int)$v['children'].' kind</span></div>';familyEventForm($e);echo '<form method="post">';fields('event_cancel');echo '<input type="hidden" name="id" value="'.$id.'"><button class="secondary">'.($e['cancelled']?'Activiteit herstellen':'Activiteit annuleren').'</button></form></details>';}echo '</section>';
+ }
+ if($groupIndex)echo '</details>';
  }
 }
 function familyCalendarBirthdays(): array {return q('SELECT id,name,birthday,deceased,death_date FROM family_people WHERE archived=0 AND birthday IS NOT NULL')->fetchAll();}

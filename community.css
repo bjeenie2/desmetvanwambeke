@@ -31,3 +31,19 @@
 @media print{body.tree-printing{background:#fff!important;color:#111!important;overflow:visible!important}body.tree-printing .site-stage{height:auto!important;overflow:visible!important;background:none!important}body.tree-printing .site-stage:before{display:none!important}body.tree-printing .portal-scroll{overflow:visible!important;display:block!important}body.tree-printing .masthead,body.tree-printing header,body.tree-printing .site-footer,body.tree-printing .tree-toolbar{display:none!important}body.tree-printing .shell{width:100%!important;max-width:none!important;padding:0!important;margin:0!important}body.tree-printing .shell>*:not(#tree-viewer){display:none!important}body.tree-printing #tree-viewer{position:relative!important;inset:auto!important;width:100%!important;height:auto!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:white!important}body.tree-printing #tree-viewport{height:auto!important;overflow:visible!important;border:0!important;background:white!important}body.tree-printing #tree-stage{overflow:hidden!important;margin:0 auto!important}body.tree-printing .tree-person a{display:none!important}body.tree-printing .tree-person{box-shadow:none!important}body.tree-printing .tree-generation h2{position:static!important}body.tree-printing *{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 
 .social-notice .notice-link{background:transparent;color:inherit;border:0;padding:0;text-align:left;text-decoration:underline;font:inherit;cursor:pointer}
+
+.photo-viewer{position:fixed;inset:0;margin:auto;width:min(96vw,1100px);max-width:none;max-height:94dvh;padding:1rem;background:#191919;color:#fff;border:0;border-radius:14px;overflow:auto}
+.photo-viewer::backdrop{background:rgba(0,0,0,.87)}
+.photo-viewer-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem}
+.photo-viewer-stage{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:.5rem}
+.photo-viewer-stage img{display:block;width:100%;height:min(70dvh,720px);object-fit:contain;touch-action:pan-y}
+.photo-viewer button{background:#333;color:#fff;border:1px solid #777;border-radius:50%;width:42px;height:42px;padding:0;font-size:1.7rem;line-height:1}
+.photo-viewer button[hidden]{display:none}
+.photo-caption{text-align:center;margin:.75rem 0 0;overflow-wrap:anywhere}
+.birthday-today{margin-bottom:1rem;border-left:5px solid var(--accent,#8b7842)}
+.birthday-today textarea{max-width:100%}
+.rejected-events>summary{cursor:pointer;font-weight:700}
+.rejected-events>section{margin-top:1rem}
+@media(max-width:500px){.photo-viewer{padding:.5rem}.photo-viewer-stage{grid-template-columns:32px minmax(0,1fr) 32px;gap:.25rem}.photo-viewer-stage button{width:32px;height:36px}.photo-viewer-stage img{height:65dvh}}
+
+.photo-viewer-stage img{grid-column:2;grid-row:1}.photo-prev{grid-column:1;grid-row:1}.photo-next{grid-column:3;grid-row:1}
