@@ -6,7 +6,7 @@ header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Strict-Transport-Security: max-age=31536000');
 header('Permissions-Policy: microphone=(), geolocation=(), camera=(self)');
-header("Content-Security-Policy: default-src 'self'; img-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
+header("Content-Security-Policy: default-src 'self'; img-src 'self' blob:; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
 header('Referrer-Policy: no-referrer');
 header('X-Robots-Tag: noindex, nofollow');
 ini_set('session.use_strict_mode','1');
@@ -170,7 +170,7 @@ $theme=$me&&isset($themes[$me['theme']])?$me['theme']:'home';
 function fields($action){echo '<input type="hidden" name="csrf" value="'.h($_SESSION['csrf']).'"><input type="hidden" name="action" value="'.h($action).'">';}
 function families($selected=null){echo '<option value="0">Geen gezin</option>';foreach(q('SELECT * FROM families ORDER BY name') as $f)echo '<option value="'.h($f['id']).'" '.($selected==$f['id']?'selected':'').'>'.h($f['name']).'</option>';}
 ?>
-<!doctype html><html lang="nl" data-theme="<?=h($theme)?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ons familiehuis</title><meta name="theme-color" content="#536344"><link rel="manifest" href="/manifest.webmanifest?v=3"><link rel="apple-touch-icon" href="/app-icon.php?size=192&amp;v=3"><link rel="icon" type="image/png" sizes="32x32" href="/app-icon.php?size=32&amp;v=3"><link rel="stylesheet" href="style.css?v=20261207-10"><link rel="stylesheet" href="connections.css?v=1"><script src="connections.js?v=1" defer></script><link rel="stylesheet" href="community.css?v=10"><script src="community.js?v=6" defer></script><script src="account-mail.js?v=1" defer></script><script src="profile-camera.js?v=2" defer></script><script src="family-app.js?v=2" defer></script><script src="family-push.js?v=1" defer></script></head><body>
+<!doctype html><html lang="nl" data-theme="<?=h($theme)?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ons familiehuis</title><meta name="theme-color" content="#536344"><link rel="manifest" href="/manifest.webmanifest?v=3"><link rel="apple-touch-icon" href="/app-icon.php?size=192&amp;v=3"><link rel="icon" type="image/png" sizes="32x32" href="/app-icon.php?size=32&amp;v=3"><link rel="stylesheet" href="style.css?v=20261207-10"><link rel="stylesheet" href="connections.css?v=1"><script src="connections.js?v=1" defer></script><link rel="stylesheet" href="community.css?v=11"><script src="community.js?v=7" defer></script><script src="account-mail.js?v=1" defer></script><script src="profile-camera.js?v=2" defer></script><script src="family-app.js?v=2" defer></script><script src="family-push.js?v=1" defer></script></head><body>
 <div class="site-stage">
 <section class="masthead" aria-label="Familiewebsite">
   <div class="masthead-inner"><span class="crest" aria-hidden="true"></span><h1>Desmet – Van Wambeke</h1><div class="masthead-sub"><?=h($themes[$theme])?></div><p>Onze familie, onze verhalen, onze momenten.</p></div>

@@ -3,6 +3,7 @@ function communitySchema(): void {
  q("CREATE TABLE IF NOT EXISTS family_news(id INT AUTO_INCREMENT PRIMARY KEY,author_id INT NOT NULL,title VARCHAR(160) NOT NULL,body TEXT NOT NULL,pinned TINYINT NOT NULL DEFAULT 0,hidden TINYINT NOT NULL DEFAULT 0,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,INDEX(hidden,pinned,created_at)) ENGINE=InnoDB");
  q("CREATE TABLE IF NOT EXISTS family_albums(id INT AUTO_INCREMENT PRIMARY KEY,author_id INT NOT NULL,name VARCHAR(120) NOT NULL,description VARCHAR(500) NOT NULL DEFAULT '',hidden TINYINT NOT NULL DEFAULT 0,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB");
  q("CREATE TABLE IF NOT EXISTS family_photos(id INT AUTO_INCREMENT PRIMARY KEY,author_id INT NOT NULL,album_id INT NULL,news_id INT NULL,caption VARCHAR(250) NOT NULL DEFAULT '',mime VARCHAR(30) NOT NULL,image MEDIUMBLOB NOT NULL,hidden TINYINT NOT NULL DEFAULT 0,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,INDEX(album_id),INDEX(news_id),FOREIGN KEY(album_id) REFERENCES family_albums(id),FOREIGN KEY(news_id) REFERENCES family_news(id)) ENGINE=InnoDB");
+ q("CREATE TABLE IF NOT EXISTS family_photo_uploads(member_id INT NOT NULL,upload_key CHAR(36) NOT NULL,photo_id INT NOT NULL,PRIMARY KEY(member_id,upload_key),FOREIGN KEY(photo_id) REFERENCES family_photos(id) ON DELETE CASCADE,FOREIGN KEY(member_id) REFERENCES members(id) ON DELETE CASCADE) ENGINE=InnoDB");
  q("CREATE TABLE IF NOT EXISTS family_partners(person1 INT NOT NULL,person2 INT NOT NULL,PRIMARY KEY(person1,person2),FOREIGN KEY(person1) REFERENCES family_people(id) ON DELETE CASCADE,FOREIGN KEY(person2) REFERENCES family_people(id) ON DELETE CASCADE) ENGINE=InnoDB");
  q("CREATE TABLE IF NOT EXISTS family_tree_migrations(migration_key VARCHAR(80) PRIMARY KEY) ENGINE=InnoDB");
  if(!q("SELECT migration_key FROM family_tree_migrations WHERE migration_key='partner-backfill-v1'")->fetch()){
@@ -32,7 +33,44 @@ function communityUploads(): array {
  $total=($total??0)+filesize($tmp);if($total>20*1024*1024)throw new RuntimeException('Maximaal 20 MB per upload.');$out[]=[$mime,file_get_contents($tmp)];}
  return $out;
 }
+function communityBatchUpload($me): never {
+ communityMember($me);
+ global $db;
+ header('Content-Type: application/json; charset=utf-8');
+ try {
+  $album=(int)($_POST['album']??0);
+  $caption=trim((string)($_POST['caption']??''));
+  $key=(string)($_POST['upload_key']??'');
+  if(!preg_match('/^[a-f0-9-]{36}$/D',$key)||strlen($caption)>250)throw new RuntimeException('Ongeldige upload.');
+  $uploads=communityUploads();
+  if(count($uploads)!==1)throw new RuntimeException('Selecteer één geldig fotobestand.');
+  $db->beginTransaction();
+  if($album&&!q('SELECT id FROM family_albums WHERE id=? AND hidden=0 FOR UPDATE',[$album])->fetch())throw new RuntimeException('Dit album is niet meer beschikbaar.');
+  // Serialize retries for the same member, including general gallery uploads.
+  q('SELECT id FROM members WHERE id=? FOR UPDATE',[$me['id']])->fetch();
+  $old=q('SELECT photo_id FROM family_photo_uploads WHERE member_id=? AND upload_key=?',[$me['id'],$key])->fetchColumn();
+  if(!$old){
+   [$mime,$bytes]=$uploads[0];
+   $stmt=$db->prepare('INSERT INTO family_photos(author_id,album_id,caption,mime,image) VALUES(?,?,?,?,?)');
+   $stmt->bindValue(1,$me['id'],PDO::PARAM_INT);
+   $stmt->bindValue(2,$album?:null,$album?PDO::PARAM_INT:PDO::PARAM_NULL);
+   $stmt->bindValue(3,$caption);
+   $stmt->bindValue(4,$mime);
+   $stmt->bindValue(5,$bytes,PDO::PARAM_LOB);
+   $stmt->execute();
+   q('INSERT INTO family_photo_uploads VALUES(?,?,?)',[$me['id'],$key,(int)$db->lastInsertId()]);
+  }
+  $db->commit();
+  echo json_encode(['ok'=>true]);
+ }catch(Throwable $e){
+  if($db->inTransaction())$db->rollBack();
+  http_response_code(400);
+  echo json_encode(['error'=>$e instanceof RuntimeException&&!($e instanceof PDOException)?$e->getMessage():'Foto opslaan mislukt. Probeer opnieuw.']);
+ }
+ exit;
+}
 function communityActions($me,$action): void {
+ if($action==='photo_batch')communityBatchUpload($me);
  if(!in_array($action,['news_add','news_edit','news_pin','news_hide','album_add','album_edit','album_hide','photo_add','photo_edit','photo_hide','partner_add','partner_remove'],true))return;
  communityMember($me);global $db;
  $page=str_starts_with($action,'news_')?'news':(str_starts_with($action,'partner_')?'tree':'photos');
@@ -69,7 +107,7 @@ function communityMedia($page,$me): void {
  if($page!=='family_media')return;communityMember($me);$p=q('SELECT p.mime,p.image FROM family_photos p WHERE p.id=? AND '.communityPhotoFilter(),[(int)($_GET['id']??0)])->fetch();if(!$p){http_response_code(404);exit;}header('Content-Type: '.$p['mime']);header('Content-Length: '.strlen($p['image']));echo $p['image'];exit;
 }
 function communityImg($p,$class=''): void {echo '<a class="community-image" href="?page=family_media&amp;id='.(int)$p['id'].'"><img loading="lazy" class="'.h($class).'" src="?page=family_media&amp;id='.(int)$p['id'].'" alt="'.h($p['caption']?:'Familiefoto').'"></a>';}
-function communityPhotos($where='',$args=[],$limit=100): array{return q('SELECT p.id,p.author_id,p.album_id,p.news_id,p.caption,p.created_at FROM family_photos p WHERE '.communityPhotoFilter().$where.' ORDER BY p.created_at DESC,p.id DESC LIMIT '.(int)$limit,$args)->fetchAll();}
+function communityPhotos($where='',$args=[],$limit=100): array{return q('SELECT p.id,p.author_id,p.album_id,p.news_id,p.caption,p.created_at FROM family_photos p WHERE '.communityPhotoFilter().$where.' ORDER BY p.created_at DESC,p.id DESC '.($limit?' LIMIT '.(int)$limit:''),$args)->fetchAll();}
 function communityNews($p,$me,$compact=false): void {
  echo '<article class="community-post" id="news-'.(int)$p['id'].'"><h3>'.($p['pinned']?'📌 ':'').h($p['title']).'</h3><p class="muted">'.h($p['author']??'Familielid').' · '.h(date('d/m/Y',strtotime($p['created_at']))).'</p><p class="community-body">'.h($compact?(function_exists('mb_strimwidth')?mb_strimwidth($p['body'],0,250,'…'):$p['body']):$p['body']).'</p>';
  $photos=communityPhotos(' AND p.news_id=?',[$p['id']],$compact?1:10);if($photos){echo '<div class="community-gallery">';foreach($photos as $photo)communityImg($photo);echo '</div>';}
@@ -91,7 +129,7 @@ function communityPages($page,$me): bool {
  if($page==='photos'){
  $raw=(string)($_GET['album']??'');$selected=(int)$raw;$albums=q('SELECT a.*, (SELECT COUNT(*) FROM family_photos p WHERE p.album_id=a.id AND '.communityPhotoFilter().') AS total FROM family_albums a WHERE a.hidden=0 ORDER BY a.created_at DESC,a.id DESC')->fetchAll();
  echo '<div class="community-page-head"><h1>Onze fotoalbums</h1><a class="community-action" href="?page=photos&amp;add=1'.($selected?'&amp;album='.$selected:'').'">＋ Voeg foto’s toe</a></div>';
- if(isset($_GET['add'])){echo '<div class="community-two"><section class="card"><h2>Foto’s toevoegen</h2><form method="post" enctype="multipart/form-data">';fields('photo_add');echo '<label>Album<select name="album">';communityAlbumOptions($selected);echo '</select></label><label>Bijschrift<input name="caption" maxlength="250"></label>';communityUploadField();echo '<button>Foto’s uploaden</button><a href="?page=photos">Annuleren</a></form></section><section class="card"><h2>Nieuw album</h2><form method="post">';fields('album_add');echo '<label>Naam<input name="name" maxlength="120" required></label><label>Omschrijving<textarea name="description" maxlength="500" rows="3"></textarea></label><button>Album maken</button></form></section></div>';return true;}
+ if(isset($_GET['add'])){echo '<div class="community-two"><section class="card"><h2>Foto’s toevoegen</h2><form method="post" enctype="multipart/form-data" data-batch-upload>';fields('photo_add');echo '<label>Album<select name="album">';communityAlbumOptions($selected);echo '</select></label><label>Bijschrift<input name="caption" maxlength="250"></label>';echo '<label>Foto’s (tot 100 tegelijk, maximaal 30 MB per origineel)<input type="file" name="photos[]" accept="image/*" multiple required></label><div class="batch-progress" hidden><progress max="100" value="0"></progress><p role="status" aria-live="polite"></p><ul class="batch-errors"></ul></div><button>Foto’s uploaden</button><a href="?page=photos">Annuleren</a></form></section><section class="card"><h2>Nieuw album</h2><form method="post">';fields('album_add');echo '<label>Naam<input name="name" maxlength="120" required></label><label>Omschrijving<textarea name="description" maxlength="500" rows="3"></textarea></label><button>Album maken</button></form></section></div>';return true;}
  if($raw===''){
   echo '<section class="card"><h2>Albums</h2><div class="community-albums">';
   foreach($albums as $a){echo '<div class="community-album">';communityAlbumTile($a['id'],$a['name'],$a['description'],(int)$a['total'],' AND p.album_id=?',[$a['id']]);echo '</div>';}
@@ -103,7 +141,7 @@ function communityPages($page,$me): bool {
  if($selected&&!$album){echo '<section class="card">Dit album is niet beschikbaar. <a href="?page=photos">Terug naar albums</a></section>';return true;}
  echo '<p><a href="?page=photos">← Alle albums</a></p>';
  if($album){echo '<section class="card"><h2>'.h($album['name']).'</h2><p>'.h($album['description']).'</p>';if(communityOwner($me,$album)){echo '<details><summary>Album beheren</summary><form method="post">';fields('album_edit');echo '<input type="hidden" name="id" value="'.(int)$album['id'].'"><label>Naam<input name="name" required maxlength="120" value="'.h($album['name']).'"></label><label>Omschrijving<textarea name="description" maxlength="500">'.h($album['description']).'</textarea></label><button>Opslaan</button></form>';if($me['role']==='admin'){echo '<form method="post">';fields('album_hide');echo '<input type="hidden" name="id" value="'.(int)$album['id'].'"><button class="secondary" data-confirm="Album en bijbehorende foto’s verbergen?">Album verbergen</button></form>';}echo '</details>';}echo '</section>';}
- $where=$selected?' AND p.album_id=?':($raw==='general'?' AND p.album_id IS NULL':'');$photos=communityPhotos($where,$selected?[$selected]:[],200);
+ $where=$selected?' AND p.album_id=?':($raw==='general'?' AND p.album_id IS NULL':'');$photos=communityPhotos($where,$selected?[$selected]:[],0);
  echo '<section class="card"><h2>Foto’s ('.count($photos).')</h2><div class="community-gallery">';foreach($photos as $p){echo '<figure class="community-photo" id="photo-'.(int)$p['id'].'">';communityImg($p);echo '<figcaption>'.h($p['caption']).'</figcaption>';socialLike('photo',$p['id'],$me);if(communityOwner($me,$p)){echo '<details><summary>Foto beheren</summary><form method="post">';fields('photo_edit');echo '<input type="hidden" name="id" value="'.(int)$p['id'].'"><label>Bijschrift<input name="caption" maxlength="250" value="'.h($p['caption']).'"></label><label>Album<select name="album">';communityAlbumOptions($p['album_id']);echo '</select></label><button>Opslaan</button></form>';if($me['role']==='admin'){echo '<form method="post">';fields('photo_hide');echo '<input type="hidden" name="id" value="'.(int)$p['id'].'"><button class="secondary" data-confirm="Deze foto verbergen?">Foto verbergen</button></form>';}echo '</details>';}echo '</figure>';}echo '</div>';if(!$photos)echo '<p>Nog geen foto’s in dit album.</p>';echo '</section>';return true;
  }
  communityTree($me);return true;

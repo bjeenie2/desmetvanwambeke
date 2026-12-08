@@ -117,3 +117,113 @@ function revealRejectedEvent() {
 }
 document.addEventListener('DOMContentLoaded', revealRejectedEvent);
 window.addEventListener('hashchange', revealRejectedEvent);
+
+document.addEventListener('DOMContentLoaded', () => {
+ const form = document.querySelector('[data-batch-upload]');
+ if (!form) return;
+ const input = form.querySelector('input[type=file]');
+ const progress = form.querySelector('.batch-progress');
+ const bar = progress.querySelector('progress');
+ const status = progress.querySelector('[role=status]');
+ const errors = progress.querySelector('.batch-errors');
+ const button = form.querySelector('button[type=submit],button:not([type])');
+ const album = form.elements.album;
+ const caption = form.elements.caption;
+ let jobs = [], running = false, destination = null;
+ input.addEventListener('change', () => {
+  jobs = [];
+  album.disabled = caption.disabled = false;
+  destination = null;
+  progress.hidden = true;
+  button.textContent = 'Foto’s uploaden';
+ });
+ async function prepare(file) {
+  if (file.size > 30 * 1024 * 1024) throw new Error('Origineel groter dan 30 MB.');
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  try {
+   img.src = url;
+   await img.decode();
+   const canvas = document.createElement('canvas');
+   const scale = Math.min(1, 2560 / Math.max(img.naturalWidth, img.naturalHeight));
+   canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+   canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+   const ctx = canvas.getContext('2d');
+   ctx.fillStyle = '#fff';
+   ctx.fillRect(0, 0, canvas.width, canvas.height);
+   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+   for (const quality of [.92, .85, .75, .65]) {
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+    if (blob && blob.size <= 1800000) return blob;
+   }
+   canvas.width = Math.max(1, Math.round(canvas.width * .65));
+   canvas.height = Math.max(1, Math.round(canvas.height * .65));
+   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+   const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .8));
+   if (blob && blob.size <= 1800000) return blob;
+   throw new Error('Foto kon niet voldoende worden verkleind.');
+  } finally { URL.revokeObjectURL(url); }
+ }
+ form.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (running) return;
+  progress.hidden = false;
+  if (!jobs.length) {
+   if (!input.files.length || input.files.length > 100) {
+    status.textContent = 'Kies 1 tot 100 foto’s per selectie.';
+    return;
+   }
+   destination = {album: album.value, caption: caption.value};
+   jobs = Array.from(input.files, file => ({file, key: crypto.randomUUID(), done:false}));
+  }
+  running = true;
+  button.disabled = input.disabled = album.disabled = caption.disabled = true;
+  errors.replaceChildren();
+  const warn = event => { event.preventDefault(); event.returnValue = ''; };
+  window.addEventListener('beforeunload', warn);
+  try {
+   for (const job of jobs) {
+    if (job.done) continue;
+    status.textContent = 'Bezig met ' + job.file.name;
+    try {
+     const blob = await prepare(job.file);
+     const data = new FormData();
+     data.append('action', 'photo_batch');
+     data.append('csrf', form.elements.csrf.value);
+     data.append('album', destination.album);
+     data.append('caption', destination.caption);
+     data.append('upload_key', job.key);
+     data.append('photos[]', blob, 'foto.jpg');
+     const response = await fetch('?page=photos&add=1', {method:'POST', body:data});
+     const result = await response.json().catch(() => null);
+     if (!response.ok || !result?.ok) throw new Error(result?.error || 'Upload onderbroken. Probeer opnieuw.');
+     job.done = true;
+    } catch (error) {
+     const item = document.createElement('li');
+     item.textContent = job.file.name + ': ' + (error.message || 'Upload mislukt.');
+     errors.append(item);
+    }
+    bar.value = Math.round(100 * jobs.filter(job => job.done).length / jobs.length);
+   }
+   const done = jobs.filter(job => job.done).length;
+   status.textContent = done + ' van ' + jobs.length + ' foto’s opgeslagen.';
+   if (done === jobs.length) {
+    input.value = '';
+    jobs = [];
+    button.textContent = 'Meer foto’s uploaden';
+    const link = document.createElement('a');
+    link.href = '?page=photos&album=' + encodeURIComponent(destination.album === '0' ? 'general' : destination.album);
+    link.textContent = 'Bekijk je foto’s →';
+    const item = document.createElement('li');
+    item.append(link);
+    errors.append(item);
+   } else button.textContent = 'Mislukte foto’s opnieuw proberen';
+  } finally {
+   running = false;
+   button.disabled = input.disabled = false;
+   album.disabled = caption.disabled = jobs.length > 0;
+   window.removeEventListener('beforeunload', warn);
+  }
+ });
+});
