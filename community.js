@@ -227,3 +227,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
  });
 });
+
+// Text-only news should not depend on multipart upload parsing.
+document.addEventListener('submit', event => {
+ const form = event.target;
+ if (!(form instanceof HTMLFormElement) || !form.matches('[data-news-form]')) return;
+ const photos = form.querySelector('input[type=file]');
+ form.enctype = photos && photos.files.length ? 'multipart/form-data' : 'application/x-www-form-urlencoded';
+}, true);
