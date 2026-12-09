@@ -15,6 +15,8 @@ session_start();
 function h($v): string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function go($p='home'): never {header('Location: ?page='.rawurlencode($p),true,303);exit;}
 function token(): string{return bin2hex(random_bytes(32));}
+// Keep form tokens stable across restoration of the same remembered login.
+function familyRememberCsrf(string $secret): string{return hash_hmac('sha256','family-form-csrf-v1',$secret);}
 function cookie($v,$expiry): void {setcookie('family_remember',$v,['expires'=>$expiry,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);}
 function fail($s): never {http_response_code(400);exit(h($s));}
 $themes=['home'=>'Ons familiehuis','album'=>'Het familiealbum','modern'=>'Modern familieportaal','roots'=>'Onze familiewortels','together'=>'Samen'];
@@ -65,7 +67,7 @@ if(PHP_SAPI==='cli' && in_array('--family-push',$argv??[],true)){
 
 function familySignIn($u): void {
     if(isset($_COOKIE['family_remember']))q('DELETE FROM remember_tokens WHERE token_hash=?',[hash('sha256',$_COOKIE['family_remember'])]);cookie('',time()-3600);session_regenerate_id(true);$_SESSION['csrf']=token();$_SESSION['uid']=$u['id'];$_SESSION['version']=$u['auth_version'];$_SESSION['until']=time()+86400*($u['must_change']?1:(!empty($_POST['remember'])?90:1));
-    if(!empty($_POST['remember'])&&!$u['must_change']){$t=token();q('INSERT INTO remember_tokens(member_id,token_hash,auth_version,expires_at,expires_epoch) VALUES(?,?,?,?,?)',[$u['id'],hash('sha256',$t),$u['auth_version'],date('Y-m-d H:i:s',$_SESSION['until']),$_SESSION['until']]);cookie($t,$_SESSION['until']);}
+    if(!empty($_POST['remember'])&&!$u['must_change']){$t=token();q('INSERT INTO remember_tokens(member_id,token_hash,auth_version,expires_at,expires_epoch) VALUES(?,?,?,?,?)',[$u['id'],hash('sha256',$t),$u['auth_version'],date('Y-m-d H:i:s',$_SESSION['until']),$_SESSION['until']]);cookie($t,$_SESSION['until']);$_SESSION['csrf']=familyRememberCsrf($t);}
     socialFirstLogin($u);
 }
 function user($id){return q('SELECT * FROM members WHERE id=? AND active=1',[$id])->fetch();}
@@ -77,7 +79,7 @@ if(!$me && preg_match('/^[a-f0-9]{64}$/D',$_COOKIE['family_remember']??'')){
  $hash=hash('sha256',$_COOKIE['family_remember']);
  $r=q('SELECT * FROM remember_tokens WHERE token_hash=? AND expires_epoch>?',[$hash,time()])->fetch();
  if($r && ($u=user($r['member_id'])) && (int)$u['auth_version']===(int)$r['auth_version']){
-  session_regenerate_id(true);$_SESSION['uid']=$u['id'];$_SESSION['version']=$u['auth_version'];$_SESSION['until']=(int)$r['expires_epoch'];$me=$u;
+  session_regenerate_id(true);$_SESSION['uid']=$u['id'];$_SESSION['version']=$u['auth_version'];$_SESSION['until']=(int)$r['expires_epoch'];$_SESSION['csrf']=familyRememberCsrf($_COOKIE['family_remember']);$me=$u;
  }
 }
 if($me) familyTrackSession($me);
@@ -89,7 +91,7 @@ function familySharedNews(): int {return (int)($_SESSION['shared_news']??0);}
 function familyAfterLogin($u): never { if($u['must_change'])go('profile'); if($id=familySharedNews()){unset($_SESSION['shared_news']);header('Location: ?page=news&bericht='.$id,true,303);exit;} go('home');}
 if($_SERVER['REQUEST_METHOD']==='POST'){
  if($me && !$_POST && !$_FILES && (int)($_SERVER['CONTENT_LENGTH']??0)>0)familyExtrasGo('profile','Het bestand is te groot voor de server. Kies een kleinere foto.');
- if(!hash_equals($_SESSION['csrf'],(string)($_POST['csrf']??'')))fail('Ongeldig formulier.');
+ if(!is_string($_POST['csrf']??null)||!hash_equals($_SESSION['csrf'],$_POST['csrf']))fail('Je formulier is verlopen of ongeldig. Kopieer indien mogelijk je tekst, vernieuw de pagina en probeer opnieuw.');
  $action=$_POST['action']??'';
  if($me && $me['must_change'] && !in_array($action,['password','logout'],true)) fail('Wijzig eerst je wachtwoord.');
  familyAuditAction($me,$action);
