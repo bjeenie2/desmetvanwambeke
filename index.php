@@ -91,7 +91,8 @@ function familySharedNews(): int {return (int)($_SESSION['shared_news']??0);}
 function familyAfterLogin($u): never { if($u['must_change'])go('profile'); if($id=familySharedNews()){unset($_SESSION['shared_news']);header('Location: ?page=news&bericht='.$id,true,303);exit;} go('home');}
 if($_SERVER['REQUEST_METHOD']==='POST'){
  if($me && !$_POST && !$_FILES && (int)($_SERVER['CONTENT_LENGTH']??0)>0)familyExtrasGo('profile','Het bestand is te groot voor de server. Kies een kleinere foto.');
- if(!is_string($_POST['csrf']??null)||!hash_equals($_SESSION['csrf'],$_POST['csrf']))fail('Je formulier is verlopen of ongeldig. Kopieer indien mogelijk je tekst, vernieuw de pagina en probeer opnieuw.');
+ if(!is_string($_POST['csrf']??null))fail('Formuliergegevens onvolledig ontvangen (F01). Kopieer je tekst en probeer opnieuw zonder foto’s.');
+ if(!hash_equals($_SESSION['csrf'],$_POST['csrf']))fail('Beveiligingstoken komt niet overeen (F02). Kopieer je tekst, vernieuw de pagina en probeer opnieuw.');
  $action=$_POST['action']??'';
  if($me && $me['must_change'] && !in_array($action,['password','logout'],true)) fail('Wijzig eerst je wachtwoord.');
  familyAuditAction($me,$action);
@@ -175,7 +176,7 @@ $theme=$me&&isset($themes[$me['theme']])?$me['theme']:'home';
 function fields($action){echo '<input type="hidden" name="csrf" value="'.h($_SESSION['csrf']).'"><input type="hidden" name="action" value="'.h($action).'">';}
 function families($selected=null){echo '<option value="0">Geen gezin</option>';foreach(q('SELECT * FROM families ORDER BY name') as $f)echo '<option value="'.h($f['id']).'" '.($selected==$f['id']?'selected':'').'>'.h($f['name']).'</option>';}
 ?>
-<!doctype html><html lang="nl" data-theme="<?=h($theme)?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ons familiehuis</title><meta name="theme-color" content="#536344"><link rel="manifest" href="/manifest.webmanifest?v=3"><link rel="apple-touch-icon" href="/app-icon.php?size=192&amp;v=3"><link rel="icon" type="image/png" sizes="32x32" href="/app-icon.php?size=32&amp;v=3"><link rel="stylesheet" href="style.css?v=20261209-1"><link rel="stylesheet" href="connections.css?v=1"><script src="connections.js?v=1" defer></script><link rel="stylesheet" href="community.css?v=11"><script src="community.js?v=7" defer></script><script src="account-mail.js?v=1" defer></script><script src="profile-camera.js?v=2" defer></script><script src="family-app.js?v=2" defer></script><script src="family-push.js?v=1" defer></script></head><body>
+<!doctype html><html lang="nl" data-theme="<?=h($theme)?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ons familiehuis</title><meta name="theme-color" content="#536344"><link rel="manifest" href="/manifest.webmanifest?v=3"><link rel="apple-touch-icon" href="/app-icon.php?size=192&amp;v=3"><link rel="icon" type="image/png" sizes="32x32" href="/app-icon.php?size=32&amp;v=3"><link rel="stylesheet" href="style.css?v=20261209-1"><link rel="stylesheet" href="connections.css?v=1"><script src="connections.js?v=1" defer></script><link rel="stylesheet" href="community.css?v=11"><script src="community.js?v=8" defer></script><script src="account-mail.js?v=1" defer></script><script src="profile-camera.js?v=2" defer></script><script src="family-app.js?v=2" defer></script><script src="family-push.js?v=1" defer></script></head><body>
 <div class="site-stage">
 <section class="masthead" aria-label="Familiewebsite">
   <div class="masthead-inner"><span class="crest" aria-hidden="true"></span><h1>Desmet – Van Wambeke</h1><div class="masthead-sub"><?=h($themes[$theme])?></div><p>Onze familie, onze verhalen, onze momenten.</p></div>
