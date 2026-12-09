@@ -35,8 +35,8 @@
       const fields = creating ? {attestation: encode(r.attestationObject)} :
         {auth: encode(r.authenticatorData), signature: encode(r.signature), handle: encode(r.userHandle),
          remember: document.querySelector('[name=remember]')?.checked ? '1' : ''};
-      const {page} = await post('pk_finish', {...fields, id: encode(credential.rawId), client: encode(r.clientDataJSON)});
-      location.assign('?page=' + encodeURIComponent(page));
+      const {page, news} = await post('pk_finish', {...fields, id: encode(credential.rawId), client: encode(r.clientDataJSON)});
+      location.assign(news > 0 ? '?page=news&bericht=' + encodeURIComponent(news) : '?page=' + encodeURIComponent(page));
     } catch (error) {
       status.textContent = error.name === 'NotAllowedError' ? 'De aanvraag is geannuleerd of verlopen.' :
         error.name === 'InvalidStateError' ? 'Dit toestel heeft al een passkey voor dit account.' : error.message;

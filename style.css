@@ -182,3 +182,6 @@ header>form:last-child{display:flex;align-items:center;margin:0}
 header>form:last-child button{background:transparent;color:inherit;border:1px solid currentColor}
 header>form:last-child button:hover{background:var(--paper);color:var(--ink)}
 @media(max-width:700px){header .theme{flex:1 1 auto;min-width:0;gap:5px}header .theme label{min-width:0;flex:1}header .theme select{flex:1;width:100%;max-width:160px}header .theme select,header .theme button,header>form:last-child button{height:34px;min-height:34px;padding:0 8px;font-size:11px}}
+
+/* Private family sharing and contact actions */
+.family-privacy-note{border:1px solid var(--line);border-radius:12px;padding:14px;overflow-wrap:anywhere}.family-privacy-note p:last-child{margin-bottom:0}.loginform .family-privacy-note{font-size:.9rem}.family-share,.family-phone{margin:8px 0}.family-share summary,.family-phone summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}.family-share p{font-size:.9rem;margin:10px 0}.family-contact-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.family-contact-value{margin:8px 0;overflow-wrap:anywhere}.family-contact-value a{text-decoration:underline}.family-phone{display:block}.family-contact-actions .action-link{font-size:.9rem}

@@ -25,7 +25,7 @@ function passkeyControl($me): void {
         }
         echo '<label>Bevestig je wachtwoord om een passkey toe te voegen<input type="password" data-current autocomplete="current-password"></label>';
     }
-    echo '<button type="button" class="secondary" data-mode="'.($me?'create':'get').'" hidden>'.($me?'Passkey toevoegen':'Aanmelden met een passkey').'</button><p role="status"></p></section><script src="family-passkeys.js" defer></script>';
+    echo '<button type="button" class="secondary" data-mode="'.($me?'create':'get').'" hidden>'.($me?'Passkey toevoegen':'Aanmelden met een passkey').'</button><p role="status"></p></section><script src="family-passkeys.js?v=2" defer></script>';
 }
 
 function passkeyReply($data): never {
@@ -104,7 +104,7 @@ function passkeyAction($me,string $action): void {
         q('UPDATE family_passkeys SET counter=? WHERE id=?',[$web->getSignatureCounter()??0,$key['id']]);
         $db->commit();
         familySignIn($u);
-        passkeyReply(['page'=>'home']);
+        $shared=familySharedNews();unset($_SESSION['shared_news']);passkeyReply(['page'=>'home','news'=>$shared]);
     } catch (Throwable $e) {
         if ($db->inTransaction()) $db->rollBack();
         http_response_code(400);
